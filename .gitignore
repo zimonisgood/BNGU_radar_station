@@ -4,7 +4,3 @@ install/
 log/
 __pycache__/
 *.pyc
-
-# 录制/离线分析输出
-pcd_recordings/
-cluster_recordings/

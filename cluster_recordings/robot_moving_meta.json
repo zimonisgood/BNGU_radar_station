@@ -1,0 +1,7 @@
+{
+  "topic": "/segment/cluster_array",
+  "frame_count": 192,
+  "total_clusters": 699,
+  "output": "/home/zimon/Documents/BNGU_radar_station/cluster_recordings/robot_moving.jsonl",
+  "finished_at": "2026-11-15T16:09:20"
+}
