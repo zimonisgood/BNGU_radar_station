@@ -8,6 +8,9 @@ bag_to_pcd.py — 读取 ROS 2 bag 里的 PointCloud2，把所有帧合并成一
   ./scripts/bag_to_pcd.sh bags/empty_scene -o pcd_recordings/empty_scene.pcd
   ./scripts/bag_to_pcd.sh bags/empty_scene --topic /livox/lidar --max-frames 150
 
+  # 机器人数据建议导出逐帧 PCD（不要用 merged）
+  ./scripts/bag_to_pcd.sh bags/robot_moving --frames-dir pcd_recordings/robot_frames
+
 直接调用 Python:
   /usr/bin/python3 scripts/bag_to_pcd.py bags/empty_scene -o empty_scene.pcd
 
@@ -16,11 +19,14 @@ bag_to_pcd.py — 读取 ROS 2 bag 里的 PointCloud2，把所有帧合并成一
   - 默认保存 x y z intensity，默认跳过 NaN；
   - --keep-extra 额外保存 tag/line；
   - --no-intensity 只保存 x y z；
-  - 默认输出 pcd_recordings/<bag名>_merged.pcd。
+  - 默认输出 pcd_recordings/<bag名>_merged.pcd；
+  - --frames-dir 时每帧一个 PCD，并写 metadata.json；
+    此时默认不再写 merged，除非同时指定 -o；
   - 省略 bag 参数时，如果 bags/ 下只有一个候选，会自动使用它。
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -78,7 +84,9 @@ def parse_args(argv=None):
     parser.add_argument("bag", nargs="?", default=None,
                         help="bag 目录，例如 bags/empty_scene")
     parser.add_argument("-o", "--output", default=None,
-                        help="输出 PCD；默认 pcd_recordings/<bag名>_merged.pcd")
+                        help="merged PCD；默认 pcd_recordings/<bag名>_merged.pcd")
+    parser.add_argument("--frames-dir", default=None,
+                        help="逐帧导出目录；设置后默认不再写 merged（除非同时 -o）")
     parser.add_argument("--topic", default="/livox/lidar",
                         help="要读取的 PointCloud2 话题")
     parser.add_argument("--storage-id", default="mcap",
@@ -139,7 +147,15 @@ def main(argv=None):
         return 1
 
     msg_type = get_message(topic_type)
+    write_merged = args.output is not None or args.frames_dir is None
+
+    frames_dir = None
+    if args.frames_dir:
+        frames_dir = Path(args.frames_dir).expanduser()
+        frames_dir.mkdir(parents=True, exist_ok=True)
+
     chunks = []
+    frame_entries = []
     fields = None
     extra_names = None
     frames = 0
@@ -170,7 +186,31 @@ def main(argv=None):
                 file=sys.stderr,
             )
 
-        chunks.append(build_array(points, fields))
+        arr = build_array(points, fields)
+        stamp = msg.header.stamp
+        frame_name = (
+            f"frame_{frames:06d}_{int(stamp.sec):010d}_{int(stamp.nanosec):09d}.pcd"
+        )
+        if frames_dir is not None:
+            write_pcd(
+                frames_dir / frame_name,
+                arr,
+                fields,
+                binary=not args.ascii,
+            )
+        if write_merged:
+            chunks.append(arr)
+
+        frame_entries.append({
+            "index": frames,
+            "stamp": {
+                "sec": int(stamp.sec),
+                "nanosec": int(stamp.nanosec),
+            },
+            "frame_id": msg.header.frame_id,
+            "points": n,
+            "file": frame_name if frames_dir is not None else None,
+        })
         frames += 1
         total_points += n
         if frames == 1 or frames % 20 == 0:
@@ -179,25 +219,52 @@ def main(argv=None):
         if args.max_frames > 0 and frames >= args.max_frames:
             break
 
-    if not chunks:
+    if frames == 0:
         print("没有读到任何非空点云。", file=sys.stderr)
         return 1
 
-    merged = np.concatenate(chunks)
-    if args.output:
-        output = Path(args.output).expanduser()
-    else:
-        output = Path("pcd_recordings") / f"{bag_path.name}_merged.pcd"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    write_pcd(
-        output,
-        np.ascontiguousarray(merged),
-        fields,
-        binary=not args.ascii,
-    )
-    print(
-        f"完成: {frames} 帧, {len(merged)} 点 -> {output.resolve()}"
-    )
+    if frames_dir is not None:
+        metadata = {
+            "bag": str(bag_path),
+            "topic": args.topic,
+            "frame_count": frames,
+            "total_points": total_points,
+            "frames_dir": str(frames_dir.resolve()),
+            "fields": [
+                {
+                    "name": f.name,
+                    "size": f.size,
+                    "type": f.type_char,
+                    "count": f.count,
+                }
+                for f in fields
+            ],
+            "frames": frame_entries,
+        }
+        metadata_path = frames_dir / "metadata.json"
+        with metadata_path.open("w", encoding="utf-8") as f:
+            json.dump(metadata, f, indent=2, ensure_ascii=False)
+        print(
+            f"逐帧 PCD: {frames} 帧, {total_points} 点 -> "
+            f"{frames_dir.resolve()}"
+        )
+
+    if write_merged:
+        merged = np.concatenate(chunks)
+        if args.output:
+            output = Path(args.output).expanduser()
+        else:
+            output = Path("pcd_recordings") / f"{bag_path.name}_merged.pcd"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        write_pcd(
+            output,
+            np.ascontiguousarray(merged),
+            fields,
+            binary=not args.ascii,
+        )
+        print(
+            f"合并 PCD: {frames} 帧, {len(merged)} 点 -> {output.resolve()}"
+        )
     return 0
 
 

@@ -26,6 +26,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(pcl_conversions REQUIRED)
+find_package(radar_interfaces REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common kdtree search segmentation)
 
 # 分割流水线各节点(多节点架构:每个功能一个独立可执行文件)
@@ -42,6 +43,7 @@ foreach(node ${segment_nodes})
     rclcpp
     sensor_msgs
     pcl_conversions
+    radar_interfaces
   )
 endforeach()
 

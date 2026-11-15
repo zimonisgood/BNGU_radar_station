@@ -1,0 +1,54 @@
+tracker_node:
+  ros__parameters:
+    input_topic: "/segment/cluster_array"
+    tracks_topic: "/tracking/tracks"
+    target_topic: "/target/position"
+
+    # 关联门限（米）
+    gate_distance: 0.8
+    # 新 track 连续命中多少帧后确认
+    confirm_hits: 3
+    # TENTATIVE 连续丢失多少帧后删除
+    tentative_max_misses: 2
+    # 短暂漏检后 coasting 的最大帧数（10 Hz 下 10 帧 = 1 s）
+    max_coast_frames: 10
+    # LOST 后保留多久用于 re-ID（秒）
+    lost_keep_time: 5.0
+
+    # 运动/静止判定
+    dynamic_enter_speed: 0.2       # m/s
+    dynamic_enter_distance: 0.15   # m/帧
+    static_enter_speed: 0.1        # m/s
+    static_enter_time: 2.0         # s
+
+    # 静止目标是否作为 /target/position 输出。
+    # false: 从未运动过的静止候选只在 /tracking/tracks 里，不占主目标；
+    #        已经运动过的机器人停下后仍会继续输出。
+    publish_stationary_targets: false
+
+    # 卡尔曼噪声
+    process_noise: 0.5             # 加速度方差
+    measurement_noise: 0.02        # 最小测量方差
+
+    max_tracks: 20
+
+    # 只把机器人活动区域内的簇送入 tracker
+    # 阶段 0 实测: x 1.8..3.3, y -0.8..0.8, z 0.3..0.9 (livox_frame)
+    target_roi_enabled: true
+    target_x_min: 1.8
+    target_x_max: 3.3
+    target_y_min: -0.8
+    target_y_max: 0.8
+    target_z_min: 0.3
+    target_z_max: 0.9
+
+track_viz_node:
+  ros__parameters:
+    tracks_topic: "/tracking/tracks"
+    target_topic: "/target/position"
+    markers_topic: "/tracking/markers"
+    stale_timeout: 1.0
+    label_scale: 0.25
+    label_z_offset: 0.55
+    target_label_z_offset: 0.75
+    label_stack_step: 0.12

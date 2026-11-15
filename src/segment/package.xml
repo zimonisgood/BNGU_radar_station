@@ -13,6 +13,7 @@
   <depend>sensor_msgs</depend>
   <depend>pcl_conversions</depend>
   <depend>libpcl-all-dev</depend>
+  <depend>radar_interfaces</depend>
 
   <!-- 总 launch(radar_station.launch.py)运行时需要:预处理流水线与 Livox 驱动 -->
   <exec_depend>preprocess</exec_depend>

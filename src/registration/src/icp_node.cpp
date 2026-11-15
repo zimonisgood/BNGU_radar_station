@@ -1,4 +1,5 @@
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include <Eigen/Core>
@@ -31,6 +32,13 @@ public:
     target_leaf_size_ = this->declare_parameter<double>("target_leaf_size", 0.1);
     source_leaf_size_ = this->declare_parameter<double>("source_leaf_size", 0.1);
     fitness_threshold_ = this->declare_parameter<double>("fitness_threshold", 0.05);
+    // 源点云太少时 ICP 不可信,直接跳过该帧
+    min_source_points_ = this->declare_parameter<int>("min_source_points", 50);
+
+    if (min_source_points_ < 0) {
+      RCLCPP_ERROR(this->get_logger(), "min_source_points 不能为负");
+      throw std::invalid_argument("min_source_points must be >= 0");
+    }
 
     // 加载PCD文件
     loadTarget(target_file_);
@@ -59,8 +67,10 @@ public:
       std::bind(&IcpNode::cloudCallback, this, std::placeholders::_1)
     );
 
-    RCLCPP_INFO(this->get_logger(), "ICP 已启动: 订阅=%s 发布=%s 参考点云话题=%s",
-      input_topic_.c_str(), output_topic_.c_str(), target_topic_.c_str());
+    RCLCPP_INFO(this->get_logger(),
+      "ICP 已启动: 订阅=%s 发布=%s 参考点云话题=%s | fitness_threshold=%.3f min_source_points=%d",
+      input_topic_.c_str(), output_topic_.c_str(), target_topic_.c_str(),
+      fitness_threshold_, min_source_points_);
   }
 
   private:
@@ -107,6 +117,13 @@ public:
       pcl::copyPointCloud(*source_xyzi, *source_xyz);
       source_xyz = downsample(source_xyz, source_leaf_size_);
 
+      if (source_xyz->size() < static_cast<std::size_t>(min_source_points_)) {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
+          "ICP 跳过: 源点数 %zu < min_source_points=%d，保留上一次变换",
+          source_xyz->size(), min_source_points_);
+        return;
+      }
+
       icp_.setInputSource(source_xyz);   //实时点云输入
 
       pcl::PointCloud<pcl::PointXYZ> aligned;
@@ -115,9 +132,8 @@ public:
       const double score = icp_.getFitnessScore();
       if (!icp_.hasConverged() || score > fitness_threshold_){
         RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-          "ICP 配准失败 | converged=%d fitness_score=%.6f (阈值 %.6f) 源点数=%zu，重置初值",
+          "ICP 配准失败 | converged=%d fitness_score=%.6f (阈值 %.6f) 源点数=%zu，保留上一次变换",
           icp_.hasConverged(), score, fitness_threshold_, source_xyz->size());
-        prev_transform_ = Eigen::Matrix4f::Identity();
         return;
       }
 
@@ -140,6 +156,7 @@ public:
     double max_correspondence_distance_;
     double target_leaf_size_, source_leaf_size_;
     double fitness_threshold_;
+    int min_source_points_;
     bool target_published_ = false;
 
     pcl::PointCloud<pcl::PointXYZ>::Ptr target_cloud_;

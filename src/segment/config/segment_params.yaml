@@ -7,6 +7,7 @@ euclidean_cluster:
   ros__parameters:
     input_topic: "/preprocess/output"   # 预处理流水线的最终输出
     output_topic: "/segment/clusters"   # 带聚类标签(intensity)的点云
+    cluster_array_topic: "/segment/cluster_array"  # 结构化聚类输出, 供 tracking 使用
 
     cluster_tolerance: 1.0     # 空间距离阈值(米):超过则一定不同类
     min_cluster_size: 0        # 聚类最小点数,低于此视为噪声丢弃
