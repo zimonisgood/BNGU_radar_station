@@ -2,6 +2,10 @@
 
 MVP is done: camera capture + dual YOLO + perspective mapping + bench.
 
+**Recognition upgrade (parallel / often higher priority than items below):**  
+see `ROADMAP_THREE_LAYER.md` — dual YOLO → car + armor_det + digit cls  
+(frozen: scheme B colors on det, full ID like `R3`, `use_digit_cls` fallback).
+
 Next, in order:
 
 1. **Filters** — port sliding-window and hybrid gated Kalman from Python `main.py`

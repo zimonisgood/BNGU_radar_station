@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -41,12 +42,14 @@ class HikCamera : public FrameSource {
   ~HikCamera() override;
   bool Start() override; void Stop() override; bool GetLatest(cv::Mat& out_bgr) override;
   std::string Name() const override { return "hik"; }
+  bool GetNewFrame(cv::Mat& out_bgr, std::uint64_t& last_sequence);
  private:
   void Loop(); bool OpenDevice(); void CloseDevice();
   static cv::Mat ConvertFrame(const unsigned char* data, int w, int h, unsigned int pixel_type);
   std::string serial_; double exposure_us_ = 16000.0; double gain_ = 17.9; void* handle_ = nullptr;
   std::atomic<bool> running_{false}; std::thread worker_; std::mutex mu_; cv::Mat latest_;
   unsigned int payload_size_ = 0;
+  std::uint64_t frame_sequence_ = 0;
 };
 #endif
 std::unique_ptr<FrameSource> CreateFrameSource(const AppConfig& cfg, std::string* err);

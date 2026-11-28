@@ -143,3 +143,13 @@ cpp/build/
 cpp/test_cam
 cpp/test_enum
 *.engine
+
+# Training data (keep README + smoke fixtures)
+datasets/armor_det/
+datasets/digit_cls/
+datasets/round1/
+datasets/baseline_raw/
+datasets/convert_stats.txt
+datasets/roco_convert_stats.txt
+datasets/_smoke_out/
+runs/

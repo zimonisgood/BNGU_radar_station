@@ -1,0 +1,8 @@
+# 三层方案 · 第②层：装甲板检测（方案 B，仅颜色，不含数字）
+# 回退路径仍使用 yaml/armor.yaml（B1…R7）
+
+train: armor_det_dataset/images/train
+val: armor_det_dataset/images/val
+
+nc: 2
+names: ['armor_blue', 'armor_red']

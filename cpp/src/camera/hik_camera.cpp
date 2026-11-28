@@ -78,6 +78,14 @@ bool HikCamera::GetLatest(cv::Mat& out_bgr) {
   return true;
 }
 
+bool HikCamera::GetNewFrame(cv::Mat& out_bgr, std::uint64_t& last_sequence) {
+  std::lock_guard<std::mutex> lk(mu_);
+  if (latest_.empty() || last_sequence == frame_sequence_) return false;
+  out_bgr = latest_.clone();
+  last_sequence = frame_sequence_;
+  return true;
+}
+
 bool HikCamera::OpenDevice() {
   // MVS 4.x 官方要求：枚举前先 Initialize（可重复调用）
   int ret = MV_CC_Initialize();
@@ -126,11 +134,20 @@ bool HikCamera::OpenDevice() {
     return false;
   }
 
-  // 曝光/增益失败不致命（部分机型节点名不同）
-  ret = MV_CC_SetFloatValue(handle_, "ExposureTime", static_cast<float>(exposure_us_));
-  if (ret != MV_OK) std::cerr << "[HikCamera] set ExposureTime warn 0x" << std::hex << ret << std::dec << "\n";
-  ret = MV_CC_SetFloatValue(handle_, "Gain", static_cast<float>(gain_));
-  if (ret != MV_OK) std::cerr << "[HikCamera] set Gain warn 0x" << std::hex << ret << std::dec << "\n";
+  const auto configure_float = [this](const char* name, double requested) {
+    const int status = MV_CC_SetFloatValue(handle_, name, static_cast<float>(requested));
+    if (status != MV_OK) {
+      std::cerr << "[HikCamera] set " << name << " warn 0x" << std::hex << status << std::dec
+                << " requested=" << requested << '\n';
+    }
+    MVCC_FLOATVALUE value{};
+    if (MV_CC_GetFloatValue(handle_, name, &value) == MV_OK) {
+      std::cout << "[HikCamera] " << name << " actual=" << value.fCurValue
+                << " range=[" << value.fMin << ", " << value.fMax << "]\n";
+    }
+  };
+  configure_float("ExposureTime", exposure_us_);
+  configure_float("Gain", gain_);
 
   MVCC_INTVALUE_EX payload{};
   ret = MV_CC_GetIntValueEx(handle_, "PayloadSize", &payload);
@@ -172,25 +189,25 @@ cv::Mat HikCamera::ConvertFrame(const unsigned char* data, int w, int h, unsigne
   if (pixel_type == kBayerRG8) {
     cv::Mat b(h, w, CV_8UC1, const_cast<unsigned char*>(data));
     cv::Mat bgr;
-    cv::cvtColor(b, bgr, cv::COLOR_BayerRG2BGR);
+    cv::cvtColor(b, bgr, cv::COLOR_BayerRGGB2BGR);
     return bgr;
   }
   if (pixel_type == kBayerGB8) {
     cv::Mat b(h, w, CV_8UC1, const_cast<unsigned char*>(data));
     cv::Mat bgr;
-    cv::cvtColor(b, bgr, cv::COLOR_BayerGB2BGR);
+    cv::cvtColor(b, bgr, cv::COLOR_BayerGBRG2BGR);
     return bgr;
   }
   if (pixel_type == kBayerGR8) {
     cv::Mat b(h, w, CV_8UC1, const_cast<unsigned char*>(data));
     cv::Mat bgr;
-    cv::cvtColor(b, bgr, cv::COLOR_BayerGR2BGR);
+    cv::cvtColor(b, bgr, cv::COLOR_BayerGRBG2BGR);
     return bgr;
   }
   if (pixel_type == kBayerBG8) {
     cv::Mat b(h, w, CV_8UC1, const_cast<unsigned char*>(data));
     cv::Mat bgr;
-    cv::cvtColor(b, bgr, cv::COLOR_BayerBG2BGR);
+    cv::cvtColor(b, bgr, cv::COLOR_BayerBGGR2BGR);
     return bgr;
   }
   if (pixel_type == kRGB8) {
@@ -215,6 +232,7 @@ void HikCamera::Loop() {
   std::vector<unsigned char> buf(payload_size_ > 0 ? payload_size_ : 1);
   MV_FRAME_OUT_INFO_EX info{};
   int unsupported_logs = 0;
+  bool first_frame = true;
   while (running_.load()) {
     std::memset(&info, 0, sizeof(info));
     // 短超时，便于响应 Stop()
@@ -232,9 +250,15 @@ void HikCamera::Loop() {
       }
       continue;
     }
+    if (first_frame) {
+      std::cout << "[HikCamera] first frame pixelType=0x" << std::hex << info.enPixelType
+                << std::dec << " size=" << info.nWidth << 'x' << info.nHeight << '\n';
+      first_frame = false;
+    }
     {
       std::lock_guard<std::mutex> lk(mu_);
       latest_ = std::move(f);
+      ++frame_sequence_;
     }
   }
 }

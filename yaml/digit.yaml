@@ -1,0 +1,11 @@
+# 三层方案 · 第③层：装甲板数字分类（不含红蓝）
+# 与检测颜色合成完整 ID：armor_blue+3 → B3，armor_red+7 → R7
+#
+# DJI ROCO 转换约定：ROCO armor_class=6（哨兵）映射为本文件的 '7'（与 PFA B7/R7 一致）；
+# ROCO 的 8（基地）与 none、grey 在转换时丢弃。
+
+train: digit_cls_dataset/images/train
+val: digit_cls_dataset/images/val
+
+nc: 6
+names: ['1', '2', '3', '4', '5', '7']
