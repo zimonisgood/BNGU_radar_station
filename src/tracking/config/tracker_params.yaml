@@ -6,6 +6,13 @@ tracker_node:
 
     # 关联门限（米）
     gate_distance: 0.8
+    # LOST 后重新关联的放大门限：
+    #   scaled       = gate_distance * lost_gate_scale
+    #   covariance   = gate_distance + lost_gate_sigma * sigma_pos
+    #   final        = min(max(scaled, covariance), lost_gate_max)
+    lost_gate_scale: 2.0
+    lost_gate_sigma: 2.0
+    lost_gate_max: 2.5
     # 新 track 连续命中多少帧后确认
     confirm_hits: 3
     # TENTATIVE 连续丢失多少帧后删除

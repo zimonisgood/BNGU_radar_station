@@ -1,0 +1,18 @@
+target_arbiter:
+  ros__parameters:
+    lidar_topic: "/target/position"
+    camera_topic: "/target/camera"
+    fused_topic: "/target/fused"
+    output_topic: "/target/selected"
+    status_topic: "/target/arbiter_status"
+
+    # 数据超过这个时间未更新就认为失效
+    lidar_timeout: 0.4
+    camera_timeout: 0.4
+    fused_timeout: 0.4
+
+    # 更高优先级源恢复后，稳定多久再切回
+    switch_hold: 0.3
+
+    # 10 Hz 发布；referee_bridge 再降到 5 Hz 发 0x0305
+    publish_rate: 10.0

@@ -226,6 +226,24 @@ class Track:
                 self.deleted = True
 
     # ------------------------------------------------------------------
+    def association_gate(self, params):
+        """正常 track 用固定 gate；LOST 后用放大/协方差自适应 gate。"""
+        gate = float(params["gate_distance"])
+        if self.state != State.LOST:
+            return gate
+
+        scaled = gate * float(params["lost_gate_scale"])
+        sigma = 0.0
+        try:
+            eigvals = np.linalg.eigvalsh(self.P[:3, :3])
+            sigma = math.sqrt(max(float(eigvals[-1]), 0.0))
+        except np.linalg.LinAlgError:
+            sigma = 0.0
+        covariance_gate = gate + float(params["lost_gate_sigma"]) * sigma
+        gate = max(scaled, covariance_gate)
+        return min(gate, float(params["lost_gate_max"]))
+
+    # ------------------------------------------------------------------
     def publishable(self, params):
         if self.state == State.DYNAMIC:
             return True
@@ -286,6 +304,12 @@ class TrackerNode(Node):
                 "target_topic", "/target/position").value,
             "gate_distance": self.declare_parameter(
                 "gate_distance", 0.8).value,
+            "lost_gate_scale": self.declare_parameter(
+                "lost_gate_scale", 2.0).value,
+            "lost_gate_sigma": self.declare_parameter(
+                "lost_gate_sigma", 2.0).value,
+            "lost_gate_max": self.declare_parameter(
+                "lost_gate_max", 2.5).value,
             "confirm_hits": self.declare_parameter(
                 "confirm_hits", 3).value,
             "tentative_max_misses": self.declare_parameter(
@@ -393,9 +417,7 @@ class TrackerNode(Node):
     def associate(self, clusters, stamp):
         pairs = []
         for ti, track in enumerate(self.tracks):
-            gate = float(self.p["gate_distance"])
-            if track.state == State.LOST:
-                gate *= 1.5
+            gate = track.association_gate(self.p)
             for ci, cluster in enumerate(clusters):
                 d = math.dist(
                     (track.x[0], track.x[1], track.x[2]),
@@ -471,6 +493,7 @@ class TrackerNode(Node):
         if primary is None:
             target.valid = False
             target.status = "NONE"
+            target.source = "none"
             target.track_id = 0
             target.confidence = 0.0
             target.pose = PoseWithCovariance()
@@ -481,6 +504,7 @@ class TrackerNode(Node):
         else:
             target.valid = True
             target.status = primary.state
+            target.source = "lidar"
             target.track_id = int(primary.id)
             target.pose = make_pose(primary)
             target.twist = make_twist(primary)

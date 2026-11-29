@@ -8,3 +8,4 @@ geometry_msgs/TwistWithCovariance twist
 float32 confidence
 bool valid
 string status          # STATIONARY / DYNAMIC / COASTING
+string source          # lidar / camera / fused / none

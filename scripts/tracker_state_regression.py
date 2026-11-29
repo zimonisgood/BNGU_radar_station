@@ -220,7 +220,9 @@ def build_scenarios(records, params):
             scenario_records,
             {"drop_start": drop_start, "drop_end": drop_end,
              "drop_frames": drop_frames,
-             "lost_gate": float(params["gate_distance"]) * 1.5},
+             "lost_gate": (
+                float(params["gate_distance"]) *
+                float(params.get("lost_gate_scale", 1.5)))},
         ))
     return scenarios
 
