@@ -1,0 +1,30 @@
+camera_ros_node:
+  ros__parameters:
+    # Gazebo 仿真相机入口：ros_gz_bridge 把 /station/camera/* 转到规范话题。
+    camera_mode: "ros_image"
+    infer_backend: "opencv_dnn"
+    process_rate: 5.0
+    image_topic: "/camera/image_raw"
+    camera_info_topic: "/camera/camera_info"
+    # 世界生成器给相机 sensor 设置了 gz_frame_id=camera_optical_frame。
+    camera_frame: "camera_optical_frame"
+    target_frame: "field"
+    ground_plane_z: 0.0
+    ground_min_range_m: 0.5
+    ground_max_range_m: 80.0
+    ground_contact_offset_ratio: 0.0
+    ground_roi: [0.0, 0.0, 1.0, 1.0]
+    tf_timeout_ms: 100
+    # station_assembly/fusion.py 已用 K/D 整流 /camera/image_raw，CameraInfo
+    # 仍保留原始 D，因此投影时不能再去畸变一次。
+    image_is_undistorted: true
+    detections_topic: "/camera/detections"
+    target_topic: "/target/camera"
+    diagnostics_topic: "/camera/diagnostics"
+    diagnostics_rate: 1.0
+    # 仅用于仿真的色靶几何通路；实机 YAML 保持 false。
+    color_target_fallback: true
+    color_target_min_area_px: 300
+    color_target_min_saturation: 120
+    color_target_min_value: 50
+    color_target_max_detections: 8

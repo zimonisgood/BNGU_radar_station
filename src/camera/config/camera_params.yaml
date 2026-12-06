@@ -1,0 +1,35 @@
+camera_ros_node:
+  ros__parameters:
+    # 由相机 launch 覆盖成绝对路径
+    config_file: "cpp/configs/config.yaml"
+    project_root: ""
+    camera_mode: "test"          # test / hik / ros_image
+    infer_backend: "opencv_dnn"  # opencv_dnn / tensorrt
+    process_rate: 5.0            # OpenCV DNN CPU 下先 5 Hz
+    detections_topic: "/camera/detections"
+    target_topic: "/target/camera"
+    diagnostics_topic: "/camera/diagnostics"
+    diagnostics_rate: 1.0
+
+    # ROS 图像模式（camera_mode=ros_image）
+    image_topic: "/camera/image_raw"
+    camera_info_topic: "/camera/camera_info"
+    # 为空时使用图像 Header 的 frame_id；实机若 Header 为空可显式指定。
+    camera_frame: ""
+    target_frame: "field"
+    ground_plane_z: 0.0          # 场地平面 z（米），Task 01 field 约定
+    ground_min_range_m: 0.5
+    ground_max_range_m: 80.0
+    # 地面接触点相对检测框底边的额外比例偏移（0 = 框底边）
+    ground_contact_offset_ratio: 0.0
+    # 归一化图像 ROI [x_min, y_min, x_max, y_max]；超 ROI 只给 2D
+    ground_roi: [0.0, 0.0, 1.0, 1.0]
+    tf_timeout_ms: 50
+    # 输入图像若已由 image_proc/fusion 整流，设为 true（CameraInfo 的 D 仍会校验）
+    image_is_undistorted: false
+    # 仿真色靶几何验收用；实机默认关闭，避免替代 YOLO 身份检测。
+    color_target_fallback: false
+    color_target_min_area_px: 300
+    color_target_min_saturation: 120
+    color_target_min_value: 50
+    color_target_max_detections: 8

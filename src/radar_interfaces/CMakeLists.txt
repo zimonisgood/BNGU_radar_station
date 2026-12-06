@@ -12,6 +12,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Track.msg"
   "msg/TrackArray.msg"
   "msg/TargetPosition.msg"
+  "msg/CameraDetection.msg"
+  "msg/CameraDetectionArray.msg"
   DEPENDENCIES std_msgs geometry_msgs
 )
 

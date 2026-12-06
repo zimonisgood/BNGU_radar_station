@@ -3,7 +3,7 @@ project(pfa_radar_cpp LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs highgui videoio dnn)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs highgui videoio dnn calib3d)
 find_package(yaml-cpp REQUIRED)
 option(RADAR_WITH_TENSORRT "Enable TensorRT" ON)
 option(RADAR_WITH_MVS "Enable Hikvision MVS" ON)
@@ -13,6 +13,7 @@ add_library(radar_core
   src/infer/detector_factory.cpp
   src/camera/frame_source.cpp
   src/geo/calibration.cpp
+  src/geo/ground_projector.cpp
   src/pipeline/roi_packer.cpp
 )
 target_include_directories(radar_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
