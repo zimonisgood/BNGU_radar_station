@@ -2,6 +2,9 @@
 #include <cstring>
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
+#ifdef RADAR_WITH_TENSORRT
+#include "yolo_trt.hpp"
+#endif
 namespace radar {
 class YoloOnnxCv : public Detector {
  public:
@@ -32,9 +35,6 @@ class YoloOnnxCv : public Detector {
  private:
   cv::dnn::Net net_; std::vector<std::string> names_; DetectionConfig cfg_;
 };
-#ifdef RADAR_WITH_TENSORRT
-#include "yolo_trt.hpp"
-#endif
 std::unique_ptr<Detector> CreateDetector(const std::string& pref_in, std::string* chosen, std::string* err) {
   std::string pref=pref_in.empty()?"auto":pref_in;
 #ifdef RADAR_WITH_TENSORRT

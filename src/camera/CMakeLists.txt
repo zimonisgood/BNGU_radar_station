@@ -51,6 +51,18 @@ target_include_directories(radar_core PUBLIC
 )
 target_link_libraries(radar_core PUBLIC ${OpenCV_LIBS} yaml-cpp Threads::Threads)
 
+
+option(RADAR_WITH_TENSORRT "Enable TensorRT for the ROS camera node" OFF)
+if(RADAR_WITH_TENSORRT)
+  list(APPEND CMAKE_MODULE_PATH ${RADAR_CPP_ROOT}/cmake)
+  find_package(CUDAToolkit REQUIRED)
+  find_package(TensorRT REQUIRED)
+  target_compile_definitions(radar_core PRIVATE RADAR_WITH_TENSORRT)
+  target_include_directories(radar_core PRIVATE ${TENSORRT_INCLUDE_DIRS})
+  target_link_libraries(radar_core PUBLIC ${TENSORRT_LIBRARIES} CUDA::cudart)
+  message(STATUS "camera: TensorRT ON")
+endif()
+
 if(RADAR_WITH_MVS AND MVS_FOUND)
   target_compile_definitions(radar_core PUBLIC RADAR_WITH_MVS)
   target_include_directories(radar_core PUBLIC ${MVS_INCLUDE_DIRS})
