@@ -23,14 +23,25 @@ tracker_node.py — 聚类目标跟踪（卡尔曼 + 状态机）。
 """
 
 import array
+import json
 import math
+import time
 from collections import Counter
 
 import numpy as np
 import rclpy
+from rclpy.clock import Clock, ClockType, JumpThreshold
+from rclpy.duration import Duration
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import PoseWithCovariance, TwistWithCovariance
+from std_msgs.msg import String
+
+if __package__:
+    from .association import assign
+else:
+    from association import assign
 from radar_interfaces.msg import (
     ClusterArray,
     TargetPosition,
@@ -101,8 +112,7 @@ class Track:
     def predict(self, stamp, params):
         dt = stamp - self.last_stamp
         if not math.isfinite(dt) or dt <= 0.0:
-            dt = 0.1
-        dt = min(dt, 0.5)
+            return
 
         F = np.eye(6)
         F[0, 3] = dt
@@ -150,7 +160,9 @@ class Track:
         S = H @ self.P @ H.T + R
         K = np.linalg.solve(S, H @ self.P).T
         self.x = self.x + K @ (z - H @ self.x)
-        self.P = (np.eye(6) - K @ H) @ self.P
+        reduction = np.eye(6) - K @ H
+        self.P = reduction @ self.P @ reduction.T + K @ R @ K.T
+        self.P = (self.P + self.P.T) * 0.5
 
         self.hits += 1
         self.misses = 0
@@ -355,6 +367,19 @@ class TrackerNode(Node):
                 "target_z_max", 0.9).value,
         }
         self.expected_frame = self.declare_parameter("expected_frame", "").value
+        self.association_method = self.declare_parameter("association_method", "greedy").value
+        self.unmatched_cost = self.declare_parameter("unmatched_cost", 1.0).value
+        self.input_timeout = self.declare_parameter("input_timeout", 0.6).value
+        self.max_measurement_age = self.declare_parameter("max_measurement_age", 0.0).value
+        self.max_future_offset = self.declare_parameter("max_future_offset", 0.05).value
+        if self.association_method not in ("greedy", "hungarian"):
+            raise ValueError("association_method must be greedy or hungarian")
+        if not math.isfinite(self.unmatched_cost) or self.unmatched_cost <= 0.0:
+            raise ValueError("unmatched_cost must be positive and finite")
+        self.use_sim_time = self.get_parameter("use_sim_time").value
+        self.last_header = None
+        self.last_receive = None
+        self.input_lost = False
         self.last_input_stamp_ns = None
         self.tracks = []
         self.state_log = {}
@@ -367,6 +392,16 @@ class TrackerNode(Node):
             TrackArray, self.p["tracks_topic"], qos)
         self.target_pub = self.create_publisher(
             TargetPosition, self.p["target_topic"], qos)
+        self.diagnostics_pub = self.create_publisher(String, "/tracking/events", qos)
+        self.jump_handle = self.get_clock().create_jump_callback(
+            JumpThreshold(min_forward=None, min_backward=Duration(nanoseconds=-1),
+                          on_clock_change=True),
+            post_callback=self.on_clock_jump)
+        if self.input_timeout > 0:
+            watchdog_clock = (self.get_clock() if self.use_sim_time
+                              else Clock(clock_type=ClockType.STEADY_TIME))
+            self.watchdog_timer = self.create_timer(
+                min(0.1, self.input_timeout / 2.0), self.watchdog, clock=watchdog_clock)
         self.sub = self.create_subscription(
             ClusterArray, self.p["input_topic"], self.cluster_callback, qos)
 
@@ -383,28 +418,42 @@ class TrackerNode(Node):
 
     # ------------------------------------------------------------------
     def cluster_callback(self, msg):
+        if self.expected_frame and msg.header.frame_id != self.expected_frame:
+            self.reject("FRAME_MISMATCH")
+            return
         stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
-        if self.expected_frame:
-            if msg.header.frame_id != self.expected_frame:
-                self.get_logger().warning(
-                    f"Reject cluster frame {msg.header.frame_id!r}; expected {self.expected_frame!r}",
-                    throttle_duration_sec=2.0)
+        if stamp_ns <= 0 or (self.last_input_stamp_ns is not None and
+                             stamp_ns <= self.last_input_stamp_ns):
+            self.reject("INVALID_OR_NONINCREASING_STAMP")
+            return
+        if self.max_measurement_age > 0:
+            age = (self.get_clock().now().nanoseconds - stamp_ns) * 1e-9
+            if age > self.max_measurement_age or age < -self.max_future_offset:
+                self.reject("STALE_OR_FUTURE_STAMP")
                 return
-            if stamp_ns <= 0 or (self.last_input_stamp_ns is not None and
-                                 stamp_ns <= self.last_input_stamp_ns):
-                self.get_logger().warning(
-                    "Reject cluster frame with invalid or non-increasing stamp",
-                    throttle_duration_sec=2.0)
-                return
-            self.last_input_stamp_ns = stamp_ns
-        stamp = stamp_ns * 1e-9
-        if stamp <= 0.0:
-            stamp = self.get_clock().now().nanoseconds * 1e-9
 
+        stamp = stamp_ns * 1e-9
+        if self.input_lost:
+            self.event("INPUT_RESTORED")
+        self.input_lost = False
+        self.last_input_stamp_ns = stamp_ns
+        self.last_header = msg.header
+        self.last_receive = self.receive_clock()
+        keep_time = float(self.p["lost_keep_time"])
+        self.tracks = [
+            track for track in self.tracks
+            if track.lost_since is None or stamp - track.lost_since <= keep_time
+        ]
         for track in self.tracks:
             track.predict(stamp, self.p)
 
-        clusters = list(msg.clusters)
+        clusters = [
+            cluster for cluster in msg.clusters
+            if all(math.isfinite(value) for value in (
+                cluster.centroid.x, cluster.centroid.y, cluster.centroid.z,
+                cluster.dimensions.x, cluster.dimensions.y, cluster.dimensions.z,
+                cluster.covariance[0], cluster.covariance[4], cluster.covariance[8]))
+        ]
         if self.p["target_roi_enabled"]:
             clusters = [
                 c for c in clusters
@@ -430,27 +479,79 @@ class TrackerNode(Node):
                 p["target_y_min"] <= y <= p["target_y_max"] and
                 p["target_z_min"] <= z <= p["target_z_max"])
 
+    def receive_clock(self):
+        if self.use_sim_time:
+            return self.get_clock().now().nanoseconds * 1e-9
+        return time.monotonic()
+
+    def event(self, reason, track_id=None):
+        msg = String()
+        msg.data = json.dumps(dict(reason=reason, track_id=track_id,
+                                  stamp_ns=self.get_clock().now().nanoseconds))
+        self.diagnostics_pub.publish(msg)
+
+    def reject(self, reason):
+        self.get_logger().warning(reason, throttle_duration_sec=2.0)
+
+    def on_clock_jump(self, _jump):
+        previous = self.last_header
+        self.tracks.clear()
+        self.state_log.clear()
+        self.last_input_stamp_ns = None
+        self.last_header = None
+        self.last_receive = None
+        self.input_lost = False
+        if previous is not None:
+            self.event("CLOCK_RESET")
+            self.publish_invalid_position(previous)
+
+    def publish_invalid_position(self, previous):
+        header = type(previous)()
+        header.frame_id = previous.frame_id
+        header.stamp = self.get_clock().now().to_msg()
+        self.publish(header, self.get_clock().now().nanoseconds * 1e-9, force_invalid=True)
+
+    def watchdog(self):
+        if self.input_lost or self.last_receive is None:
+            return
+        if self.receive_clock() - self.last_receive <= self.input_timeout:
+            return
+        self.input_lost = True
+        self.tracks = [track for track in self.tracks if track.state != State.TENTATIVE]
+        for track in self.tracks:
+            if track.state != State.LOST:
+                track.state = State.LOST
+                track.lost_since = track.last_measurement_stamp
+        self.event("INPUT_TIMEOUT")
+        self.publish_invalid_position(self.last_header)
+
     def associate(self, clusters, stamp):
-        pairs = []
+        costs = np.full((len(self.tracks), len(clusters)), np.inf)
         for ti, track in enumerate(self.tracks):
             gate = track.association_gate(self.p)
             for ci, cluster in enumerate(clusters):
-                d = math.dist(
-                    (track.x[0], track.x[1], track.x[2]),
-                    (cluster.centroid.x, cluster.centroid.y,
-                     cluster.centroid.z))
-                if d <= gate:
-                    pairs.append((d, ti, ci))
+                delta = np.array([cluster.centroid.x, cluster.centroid.y, cluster.centroid.z]) - track.x[:3]
+                distance = float(np.linalg.norm(delta))
+                if gate <= 0 or distance > gate:
+                    continue
+                if self.association_method == "greedy":
+                    costs[ti, ci] = distance
+                    continue
+                # Short-term vertical centroid changes are less informative than planar motion.
+                planar_cost = (delta[0] ** 2 + delta[1] ** 2 + 0.25 * delta[2] ** 2) / gate ** 2
+                costs[ti, ci] = 0.9 * planar_cost + (0.08 if track.state == State.TENTATIVE else 0.0)
 
-        pairs.sort()
-        used_tracks = set()
-        used_clusters = set()
-        for _d, ti, ci in pairs:
-            if ti in used_tracks or ci in used_clusters:
-                continue
-            used_tracks.add(ti)
-            used_clusters.add(ci)
-            self.tracks[ti].update(clusters[ci], stamp, self.p)
+        # Greedy retains the original metric ordering and Euclidean gate.
+        unmatched = self.unmatched_cost if self.association_method == "hungarian" else np.finfo(float).max
+        pairs = assign(costs, self.association_method, unmatched)
+        used_tracks = {ti for ti, _ in pairs}
+        used_clusters = {ci for _, ci in pairs}
+        for ti, ci in pairs:
+            track = self.tracks[ti]
+            recovering = track.state in (State.COASTING, State.LOST)
+            track.update(clusters[ci], stamp, self.p)
+            if recovering:
+                self.event("REACQUIRED", track.id)
 
         for ti, track in enumerate(self.tracks):
             if ti not in used_tracks and not track.deleted:
@@ -481,7 +582,7 @@ class TrackerNode(Node):
             reverse=True)
         return candidates[0]
 
-    def publish(self, header, stamp):
+    def publish(self, header, stamp, force_invalid=False):
         track_array = TrackArray()
         track_array.header = header
 
@@ -505,7 +606,7 @@ class TrackerNode(Node):
 
         target = TargetPosition()
         target.header = header
-        primary = self.select_primary()
+        primary = None if force_invalid else self.select_primary()
         if primary is None:
             target.valid = False
             target.status = "NONE"
@@ -529,6 +630,8 @@ class TrackerNode(Node):
 
     # ------------------------------------------------------------------
     def log_state_changes(self):
+        active_ids = {track.id for track in self.tracks}
+        self.state_log = {key: value for key, value in self.state_log.items() if key in active_ids}
         for track in self.tracks:
             previous = self.state_log.get(track.id)
             if previous != track.state:
@@ -563,7 +666,7 @@ def main(args=None):
     node = TrackerNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

@@ -1,0 +1,18 @@
+tracker_node:
+  ros__parameters:
+    input_topic: /task03/clusters
+    tentative_max_misses: 5
+    max_coast_frames: 10
+    use_sim_time: true
+    association_method: hungarian
+    max_measurement_age: 0.75
+    input_timeout: 0.6
+    publish_stationary_targets: true
+    expected_frame: field
+    target_roi_enabled: true
+    target_x_min: -7.0
+    target_x_max: 0.0
+    target_y_min: -8.0
+    target_y_max: -4.6
+    target_z_min: 0.1
+    target_z_max: 1.3
