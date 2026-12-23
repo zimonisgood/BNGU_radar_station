@@ -354,6 +354,8 @@ class TrackerNode(Node):
             "target_z_max": self.declare_parameter(
                 "target_z_max", 0.9).value,
         }
+        self.expected_frame = self.declare_parameter("expected_frame", "").value
+        self.last_input_stamp_ns = None
         self.tracks = []
         self.state_log = {}
 
@@ -381,7 +383,21 @@ class TrackerNode(Node):
 
     # ------------------------------------------------------------------
     def cluster_callback(self, msg):
-        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        if self.expected_frame:
+            if msg.header.frame_id != self.expected_frame:
+                self.get_logger().warning(
+                    f"Reject cluster frame {msg.header.frame_id!r}; expected {self.expected_frame!r}",
+                    throttle_duration_sec=2.0)
+                return
+            if stamp_ns <= 0 or (self.last_input_stamp_ns is not None and
+                                 stamp_ns <= self.last_input_stamp_ns):
+                self.get_logger().warning(
+                    "Reject cluster frame with invalid or non-increasing stamp",
+                    throttle_duration_sec=2.0)
+                return
+            self.last_input_stamp_ns = stamp_ns
+        stamp = stamp_ns * 1e-9
         if stamp <= 0.0:
             stamp = self.get_clock().now().nanoseconds * 1e-9
 
