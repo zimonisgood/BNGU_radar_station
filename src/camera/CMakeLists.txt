@@ -29,6 +29,7 @@ set(RADAR_CORE_SOURCES
   ${RADAR_CPP_ROOT}/src/camera/frame_source.cpp
   ${RADAR_CPP_ROOT}/src/geo/calibration.cpp
   ${RADAR_CPP_ROOT}/src/geo/ground_projector.cpp
+  ${RADAR_CPP_ROOT}/src/geo/pnp_estimator.cpp
   ${RADAR_CPP_ROOT}/src/pipeline/roi_packer.cpp
 )
 

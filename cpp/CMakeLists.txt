@@ -14,6 +14,7 @@ add_library(radar_core
   src/camera/frame_source.cpp
   src/geo/calibration.cpp
   src/geo/ground_projector.cpp
+  src/geo/pnp_estimator.cpp
   src/pipeline/roi_packer.cpp
 )
 target_include_directories(radar_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
