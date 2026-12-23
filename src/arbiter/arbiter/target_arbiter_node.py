@@ -18,6 +18,7 @@ target_arbiter_node.py — LiDAR / 相机 / 融合目标仲裁。
 
 import array
 import json
+import math
 import time
 
 import rclpy
@@ -61,6 +62,13 @@ class TargetArbiter(Node):
                 "publish_rate", 10.0).value,
         }
 
+        self.expected_frame = self.declare_parameter("expected_frame", "").value
+        self.max_future_age = self.declare_parameter("max_future_age", 0.05).value
+        self.min_confidence = self.declare_parameter("min_confidence", 0.0).value
+        self.sim_time = self.get_parameter("use_sim_time").value
+        self.last_ros_time = self.get_clock().now().nanoseconds
+        self.last_stamp = dict.fromkeys(PRIORITY, 0)
+        self.switch_reason = "starting"
         self.latest = {
             "fused": None,
             "lidar": None,
@@ -108,20 +116,68 @@ class TargetArbiter(Node):
                 self.p["camera_timeout"], self.p["switch_hold"]))
 
     # ------------------------------------------------------------------
+    def update_clock(self):
+        ros_now = self.get_clock().now().nanoseconds
+        if ros_now < self.last_ros_time:
+            for source in PRIORITY:
+                self.latest[source] = None
+                self.last_stamp[source] = 0
+            self.switch_to(None, "clock_reset")
+        self.last_ros_time = ros_now
+        return ros_now
+
+    @staticmethod
+    def measure_stamp(msg):
+        return msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+
     def on_target(self, source, msg):
+        now = self.update_clock()
+        if self.expected_frame:
+            stamp = self.measure_stamp(msg)
+            if msg.header.frame_id != self.expected_frame:
+                return
+            if stamp <= self.last_stamp[source] or stamp - now > self.max_future_age * 1e9:
+                return
+            self.last_stamp[source] = stamp
         self.latest[source] = msg
         self.receive_time[source] = time.monotonic()
         if msg.header.frame_id:
             self.last_frame_id = msg.header.frame_id
 
+    def unavailable_reason(self, source, wall_now):
+        msg = self.latest[source]
+        if msg is None:
+            return "no_input"
+        if not msg.valid:
+            return "source_invalid"
+        if not self.sim_time and wall_now - self.receive_time[source] > self.timeout_of(source):
+            return "receive_timeout"
+        if not self.expected_frame:
+            return None
+        age = (self.last_ros_time - self.measure_stamp(msg)) * 1e-9
+        if age < -self.max_future_age or age > self.timeout_of(source):
+            return "measurement_timeout"
+        pose = msg.pose.pose
+        twist = msg.twist.twist
+        vectors = (pose.position, twist.linear, twist.angular)
+        values = [value for vec in vectors for value in (vec.x, vec.y, vec.z)]
+        values += [pose.orientation.x, pose.orientation.y, pose.orientation.z,
+                   pose.orientation.w, msg.confidence]
+        for covariance in (msg.pose.covariance, msg.twist.covariance):
+            if any(covariance[index] < 0 for index in (0, 7, 14, 21, 28, 35)):
+                return "invalid_covariance"
+            values.extend(covariance)
+        if not all(math.isfinite(value) for value in values):
+            return "non_finite"
+        if not self.min_confidence <= msg.confidence <= 1.0:
+            return "confidence"
+        return None
+
     def timeout_of(self, source):
         return float(self.p["%s_timeout" % source])
 
     def available(self, source, now):
-        msg = self.latest[source]
-        if msg is None or not msg.valid:
-            return False
-        return (now - self.receive_time[source]) <= self.timeout_of(source)
+        return self.unavailable_reason(source, now) is None
 
     def choose_candidate(self, now):
         for source in ("fused", "lidar", "camera"):
@@ -132,6 +188,7 @@ class TargetArbiter(Node):
     def switch_to(self, source, reason):
         previous = self.current_source
         self.current_source = source
+        self.switch_reason = reason
         self.higher_source = None
         self.higher_since = 0.0
         if previous != source:
@@ -150,7 +207,7 @@ class TargetArbiter(Node):
 
         current_ok = self.available(self.current_source, now)
         if not current_ok:
-            self.switch_to(candidate, "current_stale")
+            self.switch_to(candidate, self.unavailable_reason(self.current_source, now))
             return
 
         if candidate is None or candidate == self.current_source:
@@ -163,8 +220,9 @@ class TargetArbiter(Node):
         if candidate_priority > current_priority:
             if self.higher_source != candidate:
                 self.higher_source = candidate
-                self.higher_since = now
-            elif now - self.higher_since >= float(self.p["switch_hold"]):
+                self.higher_since = self.last_ros_time * 1e-9 if self.sim_time else now
+            elif (self.last_ros_time * 1e-9 if self.sim_time else now) - self.higher_since >= float(
+                    self.p["switch_hold"]):
                 self.switch_to(candidate, "higher_priority_stable")
         else:
             # 低优先级源不能抢占当前有效源
@@ -175,7 +233,7 @@ class TargetArbiter(Node):
     def make_invalid(self):
         out = TargetPosition()
         out.header.stamp = self.get_clock().now().to_msg()
-        out.header.frame_id = self.last_frame_id
+        out.header.frame_id = self.expected_frame or self.last_frame_id
         out.valid = False
         out.status = "NONE"
         out.source = "none"
@@ -213,12 +271,22 @@ class TargetArbiter(Node):
             "selected": selected_source if selected_source else "none",
             "available": available,
             "ages": ages,
+            "measurement_ages": {
+                source: (None if msg is None else
+                         round((self.last_ros_time - self.measure_stamp(msg)) * 1e-9, 3))
+                for source, msg in self.latest.items()
+            },
+            "unavailable_reason": {
+                source: self.unavailable_reason(source, now) for source in PRIORITY
+            },
+            "switch_reason": self.switch_reason,
         }
         msg = String()
         msg.data = json.dumps(payload, ensure_ascii=False)
         self.status_pub.publish(msg)
 
     def tick(self):
+        self.update_clock()
         now = time.monotonic()
         self.update_selection(now)
 

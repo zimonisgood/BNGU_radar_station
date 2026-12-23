@@ -1,0 +1,9 @@
+task03_cluster:
+  ros__parameters:
+    use_sim_time: true
+    input_topic: /registration/foreground
+    output_topic: /task03/cluster_cloud
+    cluster_array_topic: /task03/clusters
+    cluster_tolerance: 0.6
+    min_cluster_size: 1
+    max_cluster_size: 25000
