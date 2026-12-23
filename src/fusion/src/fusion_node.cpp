@@ -15,6 +15,7 @@
 #include <opencv2/calib3d.hpp>
 #include <radar_interfaces/msg/camera_detection_array.hpp>
 #include <radar_interfaces/msg/target_position.hpp>
+#include <radar_interfaces/msg/resolved_target_array.hpp>
 #include <radar_interfaces/msg/track_array.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
@@ -29,6 +30,8 @@ namespace radar_fusion
 using radar_interfaces::msg::CameraDetection;
 using radar_interfaces::msg::CameraDetectionArray;
 using radar_interfaces::msg::TargetPosition;
+using radar_interfaces::msg::ResolvedTarget;
+using radar_interfaces::msg::ResolvedTargetArray;
 using radar_interfaces::msg::Track;
 using radar_interfaces::msg::TrackArray;
 using diagnostic_msgs::msg::DiagnosticArray;
@@ -98,6 +101,7 @@ public:
     identity_ttl_ = static_cast<int64_t>(identity_hold * 1e9);
 
     fused_ = create_publisher<TargetPosition>("/target/fused", 10);
+    fused_array_ = create_publisher<ResolvedTargetArray>("/target/fused_array", 10);
     diagnostics_ = create_publisher<DiagnosticArray>("/fusion/association", 10);
     const auto qos = rclcpp::SensorDataQoS().keep_last(kCacheSize);
     tracks_sub_ = create_subscription<TrackArray>(
@@ -337,6 +341,8 @@ private:
     DiagnosticArray report;
     report.header = frame.header;
     TargetPosition best = target(frame);
+    ResolvedTargetArray resolved;
+    resolved.header = best.header;
     const auto matches = assign(costs);
     for (std::size_t i = 0; i < matches.size(); ++i) {
       if (matches[i] < 0) {
@@ -358,16 +364,24 @@ private:
       add(status, "radar_state", track.status);
       report.status.push_back(std::move(status));
 
-      const auto confidence = std::min(track.confidence, detection.confidence);
-      if (!best.valid || confidence > best.confidence) {
-        best.valid = true;
-        best.track_id = track.id;
-        best.status = track.status;
-        best.confidence = confidence;
-        best.pose = track.pose;
-        best.pose.pose.position = predictions[i];
-        best.twist = track.twist;
+      ResolvedTarget item;
+      item.target = target(frame);
+      item.target.valid = true;
+      item.target.track_id = track.id;
+      item.target.status = track.status;
+      item.target.confidence = std::min(track.confidence, detection.confidence);
+      item.target.pose = track.pose;
+      item.target.pose.pose.position = predictions[i];
+      item.target.twist = track.twist;
+      item.identity_valid = true;
+      item.team = detection.team;
+      item.robot_id = static_cast<uint8_t>(detection.robot_id);
+      item.identity_confidence = detection.confidence;
+      item.identity_stamp = frame.header.stamp;
+      if (!best.valid || item.target.confidence > best.confidence) {
+        best = item.target;
       }
+      resolved.targets.push_back(std::move(item));
     }
 
     if (report.status.empty()) {
@@ -377,6 +391,7 @@ private:
     consumed_track_ = radar_stamp;
     diagnostics_->publish(report);
     fused_->publish(best);
+    fused_array_->publish(resolved);
   }
 
   TargetPosition target(const CameraDetectionArray & frame) const
@@ -399,7 +414,11 @@ private:
     status.level = DiagnosticStatus::WARN;
     status.message = reason;
     diagnostics_->publish(report);
-    fused_->publish(target(frame));
+    const auto invalid = target(frame);
+    fused_->publish(invalid);
+    ResolvedTargetArray empty;
+    empty.header = invalid.header;
+    fused_array_->publish(empty);
   }
 
   std::string field_;
@@ -415,6 +434,7 @@ private:
   std::deque<PendingCamera> pending_;
   std::unordered_map<uint32_t, Identity> identities_;
   rclcpp::Publisher<TargetPosition>::SharedPtr fused_;
+  rclcpp::Publisher<ResolvedTargetArray>::SharedPtr fused_array_;
   rclcpp::Publisher<DiagnosticArray>::SharedPtr diagnostics_;
   rclcpp::Subscription<TrackArray>::SharedPtr tracks_sub_;
   rclcpp::Subscription<CameraDetectionArray>::SharedPtr camera_sub_;

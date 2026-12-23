@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>referee_bridge</name>
+  <version>0.1.0</version>
+  <description>Dry-run referee slot validation for resolved radar targets.</description>
+  <maintainer email="bngu@todo.todo">bngu</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>radar_interfaces</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

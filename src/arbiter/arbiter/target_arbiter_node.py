@@ -25,7 +25,9 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import PoseWithCovariance, TwistWithCovariance
-from radar_interfaces.msg import TargetPosition
+from radar_interfaces.msg import ResolvedTargetArray, TargetPosition, TrackArray
+
+from .multi_target import MultiTarget
 from std_msgs.msg import String
 
 
@@ -83,6 +85,10 @@ class TargetArbiter(Node):
         self.higher_source = None
         self.higher_since = 0.0
         self.last_frame_id = "livox_frame"
+        self.multi = MultiTarget(
+            self.expected_frame or self.declare_parameter("array_frame", "field").value,
+            self.timeout_of("lidar"), self.timeout_of("fused"),
+            self.declare_parameter("identity_timeout", 1.0).value)
 
         qos = QoSProfile(depth=10)
         qos.history = HistoryPolicy.KEEP_LAST
@@ -90,6 +96,12 @@ class TargetArbiter(Node):
 
         self.pub = self.create_publisher(
             TargetPosition, self.p["output_topic"], qos)
+        self.array_pub = self.create_publisher(
+            ResolvedTargetArray, "/target/selected_array", qos)
+        self.create_subscription(
+            TrackArray, "/tracking/tracks", lambda m: self.on_multi("radar", m), qos)
+        self.create_subscription(
+            ResolvedTargetArray, "/target/fused_array", lambda m: self.on_multi("fusion", m), qos)
         self.status_pub = self.create_publisher(
             String, self.p["status_topic"], qos)
 
@@ -119,6 +131,7 @@ class TargetArbiter(Node):
     def update_clock(self):
         ros_now = self.get_clock().now().nanoseconds
         if ros_now < self.last_ros_time:
+            self.multi.reset()
             for source in PRIORITY:
                 self.latest[source] = None
                 self.last_stamp[source] = 0
@@ -129,6 +142,9 @@ class TargetArbiter(Node):
     @staticmethod
     def measure_stamp(msg):
         return msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+
+    def on_multi(self, source, msg):
+        self.multi.push(source, msg, self.update_clock())
 
     def on_target(self, source, msg):
         now = self.update_clock()
@@ -287,6 +303,7 @@ class TargetArbiter(Node):
 
     def tick(self):
         self.update_clock()
+        self.array_pub.publish(self.multi.select(self.get_clock().now().to_msg()))
         now = time.monotonic()
         self.update_selection(now)
 
