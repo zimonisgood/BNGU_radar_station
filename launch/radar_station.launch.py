@@ -5,8 +5,9 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -36,11 +37,6 @@ def generate_launch_description():
 
     preprocess_config = os.path.join(preprocess_share, 'config', 'preprocess_params.yaml')
     segment_config = os.path.join(segment_share, 'config', 'segment_params.yaml')
-    registration_config = os.path.join(registration_share, 'config', 'registration_params.yaml')
-    # registration_pcd = os.path.join(registration_share, 'mesh', 'target.pcd')
-    registration_pcd = os.path.join(registration_share, 'mesh', 'desk_south.pcd')
-
-
     rviz_raw_config = os.path.join(preprocess_share, 'config', 'roi_raw.rviz')
     rviz_cropped_config = os.path.join(preprocess_share, 'config', 'roi_cropped.rviz')
     rviz_filtered_config = os.path.join(preprocess_share, 'config', 'roi_filtered.rviz')
@@ -65,11 +61,10 @@ def generate_launch_description():
     ]
 
     # ---- 1) Livox MID-70 驱动(xfer_format=0 -> /livox/lidar 发布 PointCloud2)----
-    livox_launch_dir = os.path.join(
-        get_package_share_directory('livox_ros2_driver'), 'launch')
     livox_driver = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(livox_launch_dir, 'livox_lidar_launch.py')))
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare('livox_ros2_driver'), 'launch', 'livox_lidar_launch.py'])),
+        condition=IfCondition(LaunchConfiguration('start_driver')))
 
     # 雷达倒置:绕 X 轴翻转 180°,base_link 为转正后的坐标系
     flip_tf = Node(
@@ -86,7 +81,7 @@ def generate_launch_description():
     # ---- 2) preprocess 预处理流水线节点 ----
     roi_node = Node(
         package='preprocess', executable='roi_node', name='roi_filter',
-        output='screen', parameters=[preprocess_config],
+        output='screen', parameters=[preprocess_config, {'device_time': LaunchConfiguration('device_time')}],
     )
     invalid_removal_node = Node(
         package='preprocess', executable='invalid_removal_node', name='invalid_removal',
@@ -104,26 +99,8 @@ def generate_launch_description():
         output='screen', parameters=[segment_config],
     )
 
-    # ---- 3.5) registration 配准 + 背景过滤(输入 /preprocess/valid,输出 /registration/foreground)----
-    icp_node = Node(
-        package  = 'registration', executable = 'icp_node',
-        name = "icp",
-        output = 'screen',
-        parameters = [
-            registration_config,
-            {'target_file': registration_pcd},
-        ],
-    )
-    # 先验占据栅格与 ICP 共用同一份 PCD,保证坐标系一致
-    background_filter_node = Node(
-        package  = 'registration', executable = 'background_filter_node',
-        name = "background_filter",
-        output = 'screen',
-        parameters = [
-            registration_config,
-            {'prior_file': registration_pcd},
-        ],
-    )
+    registration = IncludeLaunchDescription(PythonLaunchDescriptionSource(
+        os.path.join(registration_share, 'launch', 'registration.launch.py')))
 
     # ---- 4) RViz2 窗口(每个用各自的开关参数控制)----
     rviz_raw = Node(
@@ -138,26 +115,29 @@ def generate_launch_description():
     )
     rviz_output = Node(
         package='rviz2', executable='rviz2', name='rviz2_output',
-        arguments=['-d', rviz_filtered_config], output='screen',
+        arguments=['-d', rviz_filtered_config, '-f', LaunchConfiguration('map_frame')], output='screen',
         condition=IfCondition(LaunchConfiguration('rviz_output')),
     )
     rviz_clusters = Node(
         package='rviz2', executable='rviz2', name='rviz2_clusters',
-        arguments=['-d', rviz_clusters_config], output='screen',
+        arguments=['-d', rviz_clusters_config, '-f', LaunchConfiguration('map_frame')], output='screen',
         condition=IfCondition(LaunchConfiguration('rviz_clusters')),
     )
     rviz_icp = Node(
         package='rviz2', executable='rviz2', name='rviz2_icp',
-        arguments=['-d', rviz_icp_config], output='screen',
+        arguments=['-d', rviz_icp_config, '-f', LaunchConfiguration('map_frame')], output='screen',
         condition=IfCondition(LaunchConfiguration('rviz_icp')),
     )
     rviz_foreground = Node(
         package='rviz2', executable='rviz2', name='rviz2_foreground',
-        arguments=['-d', rviz_foreground_config], output='screen',
+        arguments=['-d', rviz_foreground_config, '-f', LaunchConfiguration('map_frame')], output='screen',
         condition=IfCondition(LaunchConfiguration('rviz_foreground')),
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument('start_driver', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('device_time', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('map_frame', default_value='desk_south'),
         *rviz_args,
         livox_driver,
         flip_tf,
@@ -165,8 +145,7 @@ def generate_launch_description():
         invalid_removal_node,
         statistical_outlier_node,
         euclidean_cluster_node,
-        icp_node,
-        background_filter_node,
+        registration,
         rviz_raw,
         rviz_roi,
         rviz_output,

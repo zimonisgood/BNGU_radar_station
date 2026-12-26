@@ -1,0 +1,56 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Displays:
+    - Class: rviz_default_plugins/TF
+      Name: Assembly TF
+      Enabled: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Gazebo Mid-70
+      Enabled: true
+      Topic:
+        Value: /livox/lidar/points
+        Reliability Policy: Best Effort
+      Color Transformer: AxisColor
+      Axis: Z
+      Use Fixed Frame: true
+      Position Transformer: XYZ
+      Style: Points
+      Size (Pixels): 3
+      Decay Time: 1
+    - Class: rviz_default_plugins/PointCloud2
+      Name: ROI
+      Enabled: false
+      Topic:
+        Value: /preprocess/roi
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Finite points
+      Enabled: false
+      Topic:
+        Value: /preprocess/valid
+    - Class: rviz_default_plugins/Image
+      Name: Industrial camera
+      Enabled: true
+      Topic:
+        Value: /camera/image_raw
+        Reliability Policy: Reliable
+  Global Options:
+    Fixed Frame: field
+    Background Color: 24; 28; 35
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Interact
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 36
+      Pitch: 0.88
+      Yaw: 4.71
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 1
+Window Geometry:
+  Width: 1220
+  Height: 780

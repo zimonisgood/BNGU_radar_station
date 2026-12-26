@@ -1,0 +1,153 @@
+{
+  "schema": "rmuc2026.reference_validation/v1",
+  "pcd": {
+    "path": "/home/zimon/Documents/BNGU_radar_station/simulation/maps/rmuc2026_field.reference.pcd",
+    "sha256": "e2e76bbd8facbdf2d2920cca9b0556fdeb0949bb3835001a69cdcbd85ccee83c",
+    "points": 18255,
+    "fields": [
+      "x",
+      "y",
+      "z",
+      "intensity"
+    ],
+    "data": "binary"
+  },
+  "map_frame": "field",
+  "length_unit": "m",
+  "repeatability": {
+    "voxel_m": 0.1,
+    "intersection": 17287,
+    "union": 19202,
+    "jaccard": 0.900271,
+    "passes_0_90": true
+  },
+  "control_points": {
+    "measured": {
+      "A": [
+        -14.000004,
+        -7.4965655,
+        0.0
+      ],
+      "B": [
+        14.000004,
+        -7.4965655,
+        0.0
+      ],
+      "C": [
+        14.000004,
+        7.4965655,
+        0.0
+      ],
+      "O": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "nominal": {
+      "A": [
+        -14.0,
+        -7.5,
+        0.0
+      ],
+      "B": [
+        14.0,
+        -7.5,
+        0.0
+      ],
+      "C": [
+        14.0,
+        7.5,
+        0.0
+      ],
+      "O": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "measures": {
+      "AB": {
+        "nominal_m": 28.0,
+        "measured_m": 28.000008,
+        "distance_error_m": 8e-06,
+        "nominal_direction_deg": 0.0,
+        "measured_direction_deg": 0.0,
+        "direction_error_deg": 0.0
+      },
+      "BC": {
+        "nominal_m": 15.0,
+        "measured_m": 14.993131,
+        "distance_error_m": -0.006869,
+        "nominal_direction_deg": 90.0,
+        "measured_direction_deg": 90.0,
+        "direction_error_deg": 0.0
+      },
+      "AC": {
+        "nominal_m": 31.76476,
+        "measured_m": 31.761524,
+        "distance_error_m": -0.003236,
+        "nominal_direction_deg": 28.1786,
+        "measured_direction_deg": 28.1677,
+        "direction_error_deg": -0.0109
+      }
+    }
+  },
+  "pcl_load": {
+    "tool": "simulation/tools/check_pcd_pcl.sh",
+    "loaded": true,
+    "points": 18255,
+    "finite": 18255,
+    "is_dense": true,
+    "bounds_m": {
+      "min": [
+        -13.8311,
+        -8.99599,
+        -0.393887
+      ],
+      "max": [
+        14.0569,
+        7.47989,
+        1.75503
+      ]
+    }
+  },
+  "rates": {
+    "duration_wall_s": 14.986,
+    "clock_messages": 14852,
+    "sim_span_s": 14.999,
+    "rtf": 1.0009,
+    "points": {
+      "messages": 150,
+      "wall_hz": 10.0,
+      "sim_hz": 10.0,
+      "points_range": [
+        10000,
+        10000
+      ]
+    },
+    "rgb": {
+      "messages": 123,
+      "wall_hz": 8.382,
+      "sim_hz": 8.243
+    }
+  },
+  "gazebo_load": {
+    "world": "/home/zimon/Documents/BNGU_radar_station/simulation/scenarios/rmuc2026_field/worlds/field_static.sdf",
+    "sdf_check": "gz sdf -k exit 0",
+    "server": "Gazebo Sim Server 8.15.0",
+    "lidar_plugin": "Mid-70: 400000 recorded rays, 100000 samples/s, 10 clouds/s on /livox/lidar/points",
+    "launch_log": "/home/zimon/Documents/BNGU_radar_station/outputs/radar-review/task01/runs/run05-launch.log"
+  },
+  "dynamic_target_ids": [],
+  "notes": [
+    "Static reference world: simulation/scenarios/rmuc2026_field/worlds/field_static.sdf.",
+    "No test or dynamic targets were present during capture.",
+    "The official STEP has no named field datum; field is the temporary datum documented in layout.json.",
+    "Points outside the field ROI (half extents + 1.5 m, z in [-0.6, 3.0]) are excluded."
+  ],
+  "layout_sha256": "0a98df71d5c67ec28241e8892bbc57899a763c3d3793b306245d3266c2bb4542",
+  "world_sha256": "09b78016bcce2206972cfdf9d114472be5f9cdf266cf432a571f19e772773c59",
+  "world_with_targets_sha256": "286a00a0004ddd7e4b899e633442ec45296a31c71b8fa866cc0920fdf4bedbd0",
+  "world_single_target_sha256": "aac401eca8abb77d6a8d9949a8f7eb1b1928a6451e32c3f76a854fbbc2b507ec"
+}

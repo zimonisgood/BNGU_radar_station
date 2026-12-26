@@ -5,7 +5,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, TimerAction
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration, NotEqualsSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -29,15 +29,15 @@ def generate_launch_description():
       ros2 launch launch/icp_cluster_debug.launch.py
       ros2 launch launch/icp_cluster_debug.launch.py rviz:=false
       ros2 launch launch/icp_cluster_debug.launch.py \
-          bag_path:=bags/robot_moving \
-          prior_pcd:=pcd_recordings/empty_scene_merged.pcd
+          bag_path:=data/bags/robot_moving \
+          prior_pcd:=data/pcd/empty_scene_merged.pcd
 
     实时调试（先单独启动驱动，bag_path 置空）:
       ros2 launch launch/icp_cluster_debug.launch.py bag_path:=
     """
     ws_dir = Path(__file__).resolve().parent.parent
-    default_prior = str(ws_dir / "pcd_recordings" / "empty_scene_merged.pcd")
-    default_bag = str(ws_dir / "bags" / "robot_moving")
+    default_prior = str(ws_dir / "data/pcd" / "empty_scene_merged.pcd")
+    default_bag = str(ws_dir / "data/bags" / "robot_moving")
 
     preprocess_share = get_package_share_directory("preprocess")
     registration_share = get_package_share_directory("registration")
@@ -58,9 +58,7 @@ def generate_launch_description():
     bag_play = ExecuteProcess(
         cmd=["ros2", "bag", "play", bag_path, "--rate", bag_rate],
         output="screen",
-        condition=IfCondition(
-            PythonExpression(["'", bag_path, "' != ''"])
-        ),
+        condition=IfCondition(NotEqualsSubstitution(bag_path, "")),
     )
 
     # ---- 预处理 ----
@@ -81,6 +79,7 @@ def generate_launch_description():
         parameters=[
             registration_config,
             {
+                "map_frame": "recording_map",
                 "target_file": LaunchConfiguration("prior_pcd"),
                 "fitness_threshold": ParameterValue(
                     LaunchConfiguration("icp_fitness_threshold"),
@@ -97,6 +96,7 @@ def generate_launch_description():
         parameters=[
             registration_config,
             {
+                "map_frame": "recording_map",
                 "prior_file": LaunchConfiguration("prior_pcd"),
                 "voxel_size": ParameterValue(
                     LaunchConfiguration("background_voxel_size"),
@@ -141,12 +141,12 @@ def generate_launch_description():
 
     rviz_foreground = Node(
         package="rviz2", executable="rviz2", name="rviz2_foreground_debug",
-        arguments=["-d", rviz_foreground_config], output="screen",
+        arguments=["-d", rviz_foreground_config, "-f", "recording_map"], output="screen",
         condition=IfCondition(LaunchConfiguration("rviz")),
     )
     rviz_clusters = Node(
         package="rviz2", executable="rviz2", name="rviz2_clusters_debug",
-        arguments=["-d", rviz_clusters_config], output="screen",
+        arguments=["-d", rviz_clusters_config, "-f", "recording_map"], output="screen",
         condition=IfCondition(LaunchConfiguration("rviz")),
     )
 

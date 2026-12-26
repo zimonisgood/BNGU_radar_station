@@ -1,0 +1,686 @@
+{
+  "name": "rmuc2026_field",
+  "map_frame": "field",
+  "length_unit": "m",
+  "scenario_yaml": "scenario.yaml",
+  "datum": {
+    "official_datum": "missing",
+    "temporary_datum": "field origin = measured centre of the 28 x 15 m floor top; +X = CAD +X (length), +Y = CAD +Y (width), +Z = up",
+    "missing_information": [
+      "The STEP file declares only SI_UNIT(.MILLI.,.METRE.) and a CREO assembly; it has no named field frame, georeference or installation datum.",
+      "The radar-station installation pose relative to the field is not in the STEP.",
+      "The 17.0 m world->field distance is a P0 nominal choice, not an official value."
+    ]
+  },
+  "field": {
+    "origin_cad_mm": [
+      0.0,
+      1624.34365,
+      -1627.0
+    ],
+    "origin_cad_m": [
+      0.0,
+      1.62434365,
+      -1.627
+    ],
+    "nominal_size_m": [
+      28.0,
+      15.0
+    ],
+    "measured_size_m": [
+      28.000008,
+      14.993131
+    ],
+    "half_extent_m": {
+      "x": 14.000004,
+      "y": 7.4965655
+    },
+    "axes": {
+      "x": "+CAD X（场地长边）",
+      "y": "+CAD Y（场地宽边）",
+      "z": "+CAD Z（向上）"
+    }
+  },
+  "world_from_field": {
+    "translation_m": [
+      17.0,
+      0.0,
+      0.0
+    ],
+    "yaw_rad": -1.5707963267948966,
+    "pose_world": "17 0 0 0 0 -1.5707963267949",
+    "matrix": [
+      [
+        6.123233995736766e-17,
+        1.0,
+        0.0,
+        17.0
+      ],
+      [
+        -1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "field_from_world": {
+    "matrix": [
+      [
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -1.0409497792752501e-15
+      ],
+      [
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        -17.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "radar_station": {
+    "assembly_sdf": "../../../build/sim-p0/assembly/station.sdf",
+    "assembly_sdf_sha256": "68bc4c2fd7d0c55759f50d46583c2f2ae530fb2b04a6adbf5d3a7b241520a144",
+    "pose_world": [
+      0.0,
+      0.0,
+      1.5,
+      1.5707963267948966,
+      0.0,
+      0.0
+    ],
+    "note": "保留现有倒置装配和 world -> radar_station_link TF。"
+  },
+  "control_points": {
+    "measured": {
+      "A": [
+        -14.000004,
+        -7.4965655,
+        0.0
+      ],
+      "B": [
+        14.000004,
+        -7.4965655,
+        0.0
+      ],
+      "C": [
+        14.000004,
+        7.4965655,
+        0.0
+      ],
+      "O": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "nominal": {
+      "A": [
+        -14.0,
+        -7.5,
+        0.0
+      ],
+      "B": [
+        14.0,
+        -7.5,
+        0.0
+      ],
+      "C": [
+        14.0,
+        7.5,
+        0.0
+      ],
+      "O": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "measures": {
+      "AB": {
+        "nominal_m": 28.0,
+        "measured_m": 28.000008,
+        "distance_error_m": 8e-06,
+        "nominal_direction_deg": 0.0,
+        "measured_direction_deg": 0.0,
+        "direction_error_deg": 0.0
+      },
+      "BC": {
+        "nominal_m": 15.0,
+        "measured_m": 14.993131,
+        "distance_error_m": -0.006869,
+        "nominal_direction_deg": 90.0,
+        "measured_direction_deg": 90.0,
+        "direction_error_deg": 0.0
+      },
+      "AC": {
+        "nominal_m": 31.76476,
+        "measured_m": 31.761524,
+        "distance_error_m": -0.003236,
+        "nominal_direction_deg": 28.1786,
+        "measured_direction_deg": 28.1677,
+        "direction_error_deg": -0.0109
+      }
+    }
+  },
+  "static_obstacles_official": [
+    {
+      "name": "DOCUMENT_A",
+      "nauo": 343131,
+      "child_pd": 343127,
+      "placement": 343136,
+      "origin_cad_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "field": {
+        "x_m": 0.0,
+        "y_m": -1.624344,
+        "z_m": 1.627
+      }
+    },
+    {
+      "name": "00000_\\X2\\56FD8D5B79D1628068385FC3\\X0\\",
+      "nauo": 740424,
+      "child_pd": 740421,
+      "placement": 740429,
+      "origin_cad_mm": [
+        -425.678553831,
+        802.8866064503,
+        -1450.343676495
+      ],
+      "field": {
+        "x_m": -0.425679,
+        "y_m": -0.821457,
+        "z_m": 0.176656
+      }
+    },
+    {
+      "name": "00000_\\X2\\56FD8D5B79D1628068385FC3\\X0\\",
+      "nauo": 740433,
+      "child_pd": 740421,
+      "placement": 740438,
+      "origin_cad_mm": [
+        425.6780094865,
+        2485.800746298,
+        -1450.343676495
+      ],
+      "field": {
+        "x_m": 0.425678,
+        "y_m": 0.861457,
+        "z_m": 0.176656
+      }
+    },
+    {
+      "name": "\\X2\\8D446E90533A\\X0\\",
+      "nauo": 1402172,
+      "child_pd": 1402169,
+      "placement": 1402177,
+      "origin_cad_mm": [
+        13396.01118894,
+        8163.797491226,
+        -1809.584272816
+      ],
+      "field": {
+        "x_m": 13.396011,
+        "y_m": 6.539454,
+        "z_m": -0.182584
+      }
+    },
+    {
+      "name": "\\X2\\8D446E90533A\\X0\\",
+      "nauo": 1402181,
+      "child_pd": 1402169,
+      "placement": 1402186,
+      "origin_cad_mm": [
+        -13395.99704784,
+        -4915.031607392,
+        -1812.58324479
+      ],
+      "field": {
+        "x_m": -13.395997,
+        "y_m": -6.539375,
+        "z_m": -0.185583
+      }
+    },
+    {
+      "name": "\\X2\\80FD91CF673A5173\\X0\\",
+      "nauo": 2702542,
+      "child_pd": 2702539,
+      "placement": 2702547,
+      "origin_cad_mm": [
+        -8.945425430076,
+        1703.961526587,
+        868.5356784498
+      ],
+      "field": {
+        "x_m": -0.008945,
+        "y_m": 0.079618,
+        "z_m": 2.495536
+      }
+    },
+    {
+      "name": "\\X2\\524D54E87AD9\\X0\\",
+      "nauo": 3648373,
+      "child_pd": 3648370,
+      "placement": 3648378,
+      "origin_cad_mm": [
+        3091.651401311,
+        5491.744379119,
+        -1339.703205233
+      ],
+      "field": {
+        "x_m": 3.091651,
+        "y_m": 3.867401,
+        "z_m": 0.287297
+      }
+    },
+    {
+      "name": "\\X2\\524D54E87AD9\\X0\\",
+      "nauo": 3648382,
+      "child_pd": 3648370,
+      "placement": 3648387,
+      "origin_cad_mm": [
+        -3050.601302907,
+        -2243.00721256,
+        -1339.701900819
+      ],
+      "field": {
+        "x_m": -3.050601,
+        "y_m": -3.867351,
+        "z_m": 0.287298
+      }
+    },
+    {
+      "name": "\\X2\\57FA5730\\X0\\260629",
+      "nauo": 5891084,
+      "child_pd": 5891081,
+      "placement": 5891089,
+      "origin_cad_mm": [
+        11586.34244687,
+        1622.841498846,
+        -1445.253983039
+      ],
+      "field": {
+        "x_m": 11.586342,
+        "y_m": -0.001502,
+        "z_m": 0.181746
+      }
+    },
+    {
+      "name": "\\X2\\57FA5730\\X0\\260629",
+      "nauo": 5891093,
+      "child_pd": 5891081,
+      "placement": 5891098,
+      "origin_cad_mm": [
+        -11587.74240292,
+        1624.347336776,
+        -1437.343676494
+      ],
+      "field": {
+        "x_m": -11.587742,
+        "y_m": 4e-06,
+        "z_m": 0.189656
+      }
+    },
+    {
+      "name": "\\X2\\98DE955653D15C044E95\\X0\\",
+      "nauo": 6919699,
+      "child_pd": 6919696,
+      "placement": 6919704,
+      "origin_cad_mm": [
+        13647.20268008,
+        -1647.597952731,
+        -1576.971064503
+      ],
+      "field": {
+        "x_m": 13.647203,
+        "y_m": -3.271942,
+        "z_m": 0.050029
+      }
+    },
+    {
+      "name": "\\X2\\98DE955653D15C044E95\\X0\\",
+      "nauo": 6919708,
+      "child_pd": 6919696,
+      "placement": 6919713,
+      "origin_cad_mm": [
+        -13647.18853898,
+        4896.28530572,
+        -1576.971064503
+      ],
+      "field": {
+        "x_m": -13.647189,
+        "y_m": 3.271942,
+        "z_m": 0.050029
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011108,
+      "child_pd": 7011105,
+      "placement": 7011113,
+      "origin_cad_mm": [
+        7281.622950022,
+        5108.238023644,
+        -1619.862415585
+      ],
+      "field": {
+        "x_m": 7.281623,
+        "y_m": 3.483894,
+        "z_m": 0.007138
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011117,
+      "child_pd": 7011105,
+      "placement": 7011122,
+      "origin_cad_mm": [
+        13887.50295217,
+        4988.327735232,
+        -1633.154303671
+      ],
+      "field": {
+        "x_m": 13.887503,
+        "y_m": 3.363984,
+        "z_m": -0.006154
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011126,
+      "child_pd": 7011105,
+      "placement": 7011131,
+      "origin_cad_mm": [
+        7667.108286236,
+        5059.301825767,
+        -1634.194551527
+      ],
+      "field": {
+        "x_m": 7.667108,
+        "y_m": 3.434958,
+        "z_m": -0.007195
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011135,
+      "child_pd": 7011105,
+      "placement": 7011140,
+      "origin_cad_mm": [
+        13784.00295426,
+        -913.9489613539,
+        -1611.260324632
+      ],
+      "field": {
+        "x_m": 13.784003,
+        "y_m": -2.538293,
+        "z_m": 0.01574
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011144,
+      "child_pd": 7011105,
+      "placement": 7011149,
+      "origin_cad_mm": [
+        9097.260968488,
+        -1040.405417109,
+        -1502.954670402
+      ],
+      "field": {
+        "x_m": 9.097261,
+        "y_m": -2.664749,
+        "z_m": 0.124045
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011153,
+      "child_pd": 7011105,
+      "placement": 7011158,
+      "origin_cad_mm": [
+        -13783.98881316,
+        4162.645733265,
+        -1610.900630521
+      ],
+      "field": {
+        "x_m": -13.783989,
+        "y_m": 2.538302,
+        "z_m": 0.016099
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011162,
+      "child_pd": 7011105,
+      "placement": 7011167,
+      "origin_cad_mm": [
+        -13887.48853897,
+        -1739.672713244,
+        -1631.919632517
+      ],
+      "field": {
+        "x_m": -13.887489,
+        "y_m": -3.364016,
+        "z_m": -0.00492
+      }
+    },
+    {
+      "name": "BREP_300",
+      "nauo": 7011171,
+      "child_pd": 181869,
+      "placement": 7011176,
+      "origin_cad_mm": [
+        0.01414110718156,
+        3248.687352989,
+        7.213998287625e-10
+      ],
+      "field": {
+        "x_m": 1.4e-05,
+        "y_m": 1.624344,
+        "z_m": 1.627
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011180,
+      "child_pd": 7011105,
+      "placement": 7011185,
+      "origin_cad_mm": [
+        -7281.608808919,
+        -1859.559587402,
+        -1619.521898717
+      ],
+      "field": {
+        "x_m": -7.281609,
+        "y_m": -3.483903,
+        "z_m": 0.007478
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011189,
+      "child_pd": 7011105,
+      "placement": 7011194,
+      "origin_cad_mm": [
+        -7667.094145133,
+        -1810.620076386,
+        -1633.980558351
+      ],
+      "field": {
+        "x_m": -7.667094,
+        "y_m": -3.434964,
+        "z_m": -0.006981
+      }
+    },
+    {
+      "name": "BREP_327",
+      "nauo": 7011198,
+      "child_pd": 196117,
+      "placement": 7011203,
+      "origin_cad_mm": [
+        0.01414110400583,
+        3248.687352989,
+        -5.499600889369e-12
+      ],
+      "field": {
+        "x_m": 1.4e-05,
+        "y_m": 1.624344,
+        "z_m": 1.627
+      }
+    },
+    {
+      "name": "HANDAO",
+      "nauo": 7011207,
+      "child_pd": 7011105,
+      "placement": 7011212,
+      "origin_cad_mm": [
+        -9097.246827384,
+        4290.844622647,
+        -1501.404762192
+      ],
+      "field": {
+        "x_m": -9.097247,
+        "y_m": 2.666501,
+        "z_m": 0.125595
+      }
+    },
+    {
+      "name": "BREP_6",
+      "nauo": 7011216,
+      "child_pd": 41070,
+      "placement": 7011221,
+      "origin_cad_mm": [
+        39.99999999097,
+        3248.687352991,
+        -3.510081114655e-12
+      ],
+      "field": {
+        "x_m": 0.04,
+        "y_m": 1.624344,
+        "z_m": 1.627
+      }
+    },
+    {
+      "name": "BREP_8",
+      "nauo": 7011225,
+      "child_pd": 56906,
+      "placement": 7011230,
+      "origin_cad_mm": [
+        39.99999999114,
+        3248.687352991,
+        4.565947619994e-11
+      ],
+      "field": {
+        "x_m": 0.04,
+        "y_m": 1.624344,
+        "z_m": 1.627
+      }
+    }
+  ],
+  "source": {
+    "official_step": "UTF-8__RMUC2026_V2.0.0.stp",
+    "step_sha256": "8dfe9ebd761e44d91361b3e593bc05416329112217b58cb35800b3cde2ffae33",
+    "step_entity_range": [
+      0,
+      740418
+    ],
+    "step_deflection_mm": 10,
+    "extracted_stl": "source/doc.stl",
+    "extracted_stl_sha256": "670a26d6963b770d5c5597ca2ffd044233bd24e47bd626c401b463e414c09095"
+  },
+  "mesh": {
+    "path": "meshes/field.stl",
+    "sha256": "68a77da191578b887a73dd17fb60563b129b6dbb71b0e72d3f2edf7f73d035fd",
+    "triangles": 48343,
+    "bounds_m": {
+      "min": [
+        -14.504988670349121,
+        -8.001564979553223,
+        -0.3143487572669983
+      ],
+      "max": [
+        14.505002975463867,
+        8.001565933227539,
+        1.7963249683380127
+      ]
+    }
+  },
+  "world_files": {
+    "static": "worlds/field_static.sdf",
+    "single_target": "worlds/field_single_target.sdf",
+    "with_targets": "worlds/field_with_targets.sdf",
+    "camera_target": "worlds/field_camera_target.sdf"
+  },
+  "targets": {
+    "static_reference_dynamic_targets": [],
+    "test": [
+      {
+        "name": "target_red",
+        "field_xy_m": [
+          -3.0,
+          0.0
+        ],
+        "radius_m": 0.3,
+        "height_m": 0.7,
+        "color_rgba": [
+          0.85,
+          0.05,
+          0.05,
+          1.0
+        ]
+      },
+      {
+        "name": "target_blue",
+        "field_xy_m": [
+          3.0,
+          2.0
+        ],
+        "radius_m": 0.3,
+        "height_m": 0.7,
+        "color_rgba": [
+          0.05,
+          0.1,
+          0.9,
+          1.0
+        ]
+      }
+    ]
+  },
+  "coverage": {
+    "expected_blind_spots": [
+      "near-field corners outside the Mid-70 70-degree circular FOV",
+      "areas occluded behind the central core and the end bases"
+    ],
+    "note": "export_reference.py writes the measured coverage and blind-spot cells."
+  }
+}

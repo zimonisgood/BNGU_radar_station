@@ -1,0 +1,61 @@
+# RMUC 2026 国赛轻量静态场地
+# 官方 STEP 未声明场地坐标基准；本文件的 field 基准是临时基准，见 layout.json。
+name: rmuc2026_field
+map_frame: field
+length_unit: m
+
+source:
+  official_step: UTF-8__RMUC2026_V2.0.0.stp
+  step_sha256: 8dfe9ebd761e44d91361b3e593bc05416329112217b58cb35800b3cde2ffae33
+  extracted_stl: source/doc.stl
+  extracted_stl_sha256: 670a26d6963b770d5c5597ca2ffd044233bd24e47bd626c401b463e414c09095
+  step_entity_range: [0, 740418]
+  step_deflection_mm: 10
+  note: >-
+    由官方 STEP 的子文档 DOCUMENT_A_ASM（实体 #0-#740418）经 OCC
+    STEPControl_Reader 抽取为 STL；原 STEP 保留在 Downloads，未修改。
+
+field:
+  # 场地地面（z≈-1627.0 mm）的实测中心；field 原点取该点。
+  origin_cad_mm: [0.0, 1624.34365, -1627.0]
+  # 28 m x 15 m 为设计名义值；CAD 地面实测宽度 14.993131 m。
+  nominal_size_m: [28.0, 15.0]
+  measured_size_m: [28.000008, 14.993131]
+  axes:
+    x: "+CAD X（场地长边）"
+    y: "+CAD Y（场地宽边）"
+    z: "+CAD Z（向上）"
+
+world_from_field:
+  translation_m: [17.0, 0.0, 0.0]
+  yaw_rad: -1.5707963267948966
+  note: >-
+    雷达站在 world 原点，LiDAR 前向为 world +X。场地绕 world Z 旋转 -90°，
+    使 field +Y（场地宽边）指向 world +X，雷达从场外 9.5 m 处横跨场地宽边观察。
+    17.0 m 为 P0 临时名义布站距离，不是官方安装值。
+
+radar_station:
+  assembly_sdf: ../../../build/sim-p0/assembly/station.sdf
+  pose_world: [0.0, 0.0, 1.5, 1.5707963267948966, 0.0, 0.0]
+  note: 保留现有倒置装配和 world -> radar_station_link TF。
+
+targets:
+  static_reference: false
+  test:
+    - name: target_red
+      field_xy_m: [-3.0, 0.0]
+      radius_m: 0.30
+      height_m: 0.70
+      color_rgba: [0.85, 0.05, 0.05, 1.0]
+    - name: target_blue
+      field_xy_m: [3.0, 2.0]
+      radius_m: 0.30
+      height_m: 0.70
+      color_rgba: [0.05, 0.10, 0.90, 1.0]
+  # Task 04: near sideline, unoccluded base for ground-projection acceptance.
+  camera:
+    - name: camera_red
+      field_xy_m: [-3.0, -6.0]
+      radius_m: 0.30
+      height_m: 0.70
+      color_rgba: [0.85, 0.05, 0.05, 1.0]

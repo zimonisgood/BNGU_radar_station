@@ -4,7 +4,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, TimerAction
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration, NotEqualsSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -14,16 +14,16 @@ def generate_launch_description():
 
     只启动 ROI、聚类、静态 TF 和 RViz；不启动 ICP、背景过滤、SOR。
     离线调试：
-        ros2 launch launch/cluster_debug.launch.py bag_path:=target_01
+        ros2 launch launch/cluster_debug.launch.py bag_path:=data/bags/target_01
     实时调试（先单独启动 Livox 驱动）：
         ros2 launch launch/cluster_debug.launch.py rviz:=true
     注意：不要同时启动 radar_station.launch.py，否则聚类节点会重复。
 
     调参示例：
-        ros2 launch launch/cluster_debug.launch.py bag_path:=target_01 \
+        ros2 launch launch/cluster_debug.launch.py bag_path:=data/bags/target_01 \
             cluster_tolerance:=0.2 min_cluster_size:=20 max_cluster_size:=10000
         # 地面/墙没裁干净时，收紧 debug ROI
-        ros2 launch launch/cluster_debug.launch.py bag_path:=target_01 \
+        ros2 launch launch/cluster_debug.launch.py bag_path:=data/bags/target_01 \
             debug_z_min:=-1.0 debug_z_max:=1.2
 
     注意：原始场景（未去背景）在 0.4 m 下会整体连通成一个大簇，
@@ -40,7 +40,7 @@ def generate_launch_description():
         cmd=['ros2', 'bag', 'play', bag_path, '--rate', bag_rate],
         output='screen',
         condition=IfCondition(
-            PythonExpression(["'", bag_path, "' != ''"])
+            NotEqualsSubstitution(bag_path, '')
         ),
     )
 
@@ -100,7 +100,7 @@ def generate_launch_description():
 
     rviz = Node(
         package='rviz2', executable='rviz2', name='rviz2_clusters_debug',
-        arguments=['-d', rviz_config], output='screen',
+        arguments=['-d', rviz_config, '-f', 'livox_frame'], output='screen',
         condition=IfCondition(LaunchConfiguration('rviz')),
     )
 
