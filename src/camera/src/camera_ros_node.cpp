@@ -185,8 +185,23 @@ public:
     }
 
     if (camera_mode_ == "ros_image") {
+      rcl_interfaces::msg::ParameterDescriptor qos_descriptor;
+      qos_descriptor.description = "Image subscription reliability (best_effort or reliable)";
+      qos_descriptor.read_only = true;
+      image_qos_reliability_ = this->declare_parameter<std::string>(
+        "image_qos_reliability", "best_effort", qos_descriptor);
+      auto image_qos = rclcpp::QoS(rclcpp::KeepLast(1));
+      if (image_qos_reliability_ == "reliable") {
+        image_qos.reliable();
+      } else if (image_qos_reliability_ == "best_effort") {
+        image_qos.best_effort();
+      } else {
+        throw std::invalid_argument("image_qos_reliability must be best_effort or reliable");
+      }
+      RCLCPP_INFO(get_logger(), "Image subscription QoS: %s, depth=1",
+        image_qos_reliability_.c_str());
       image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-        image_topic_, rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(),
+        image_topic_, image_qos,
         std::bind(&CameraRosNode::receive_image, this, std::placeholders::_1));
       camera_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
         camera_info_topic_, rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(),
@@ -828,6 +843,9 @@ private:
       : diagnostic_msgs::msg::DiagnosticStatus::WARN;
     status.message = last_localization_status_;
     status.values.push_back(value("queue_capacity", "1"));
+    if (ros_mode) {
+      status.values.push_back(value("image_qos_reliability", image_qos_reliability_));
+    }
     status.values.push_back(value("queue_depth", std::to_string(queue_depth)));
     status.values.push_back(value("queue_max_depth", std::to_string(max_slot_depth_)));
     status.values.push_back(value("intake_frames", std::to_string(intake_frames_)));
@@ -865,6 +883,7 @@ private:
   std::string diagnostics_topic_;
   std::string camera_info_topic_;
   std::string image_topic_;
+  std::string image_qos_reliability_;
   std::string camera_frame_;
   double process_rate_ = 5.0;
   double diagnostics_rate_ = 1.0;
