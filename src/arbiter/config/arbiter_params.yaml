@@ -1,5 +1,6 @@
 target_arbiter:
   ros__parameters:
+    expected_frame: field
     lidar_topic: "/target/position"
     camera_topic: "/target/camera"
     fused_topic: "/target/fused"
@@ -8,11 +9,12 @@ target_arbiter:
 
     # 数据超过这个时间未更新就认为失效
     lidar_timeout: 0.4
-    camera_timeout: 0.4
+    # 相机推理可能低于 10 Hz（OpenCV DNN CPU 约 3–5 FPS），留足超时
+    camera_timeout: 0.8
     fused_timeout: 0.4
 
     # 更高优先级源恢复后，稳定多久再切回
     switch_hold: 0.3
 
-    # 10 Hz 发布；referee_bridge 再降到 5 Hz 发 0x0305
+    # 10 Hz 发布；referee_bridge 仅以 5 Hz 输出诊断
     publish_rate: 10.0

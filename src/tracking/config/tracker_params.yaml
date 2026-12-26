@@ -13,7 +13,7 @@ tracker_node:
     lost_gate_scale: 2.0
     lost_gate_sigma: 2.0
     lost_gate_max: 2.5
-    # 新 track 连续命中多少帧后确认
+    # 新 track 累计命中多少帧后确认
     confirm_hits: 3
     # TENTATIVE 连续丢失多少帧后删除
     tentative_max_misses: 2
@@ -24,7 +24,7 @@ tracker_node:
 
     # 运动/静止判定
     dynamic_enter_speed: 0.2       # m/s
-    dynamic_enter_distance: 0.15   # m/帧
+    dynamic_enter_distance: 0.15   # m，离开静止参考位置的最小距离
     static_enter_speed: 0.1        # m/s
     static_enter_time: 2.0         # s
 

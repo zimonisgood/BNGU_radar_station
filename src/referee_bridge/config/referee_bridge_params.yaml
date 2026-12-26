@@ -1,0 +1,7 @@
+referee_bridge:
+  ros__parameters:
+    dry_run: true
+    expected_frame: field
+    max_age: 0.6
+    # Activate bounds only after configuring the coordinate frame for validation.
+    bounds: [0.0, 0.0, 0.0, 0.0]

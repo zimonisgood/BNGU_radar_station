@@ -11,8 +11,6 @@ track_viz_node.py — 把 TrackArray / TargetPosition 转成 RViz MarkerArray。
   COASTING 橙, LOST 灰, 主目标绿色大球。
 """
 
-import time
-
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
@@ -73,11 +71,11 @@ class TrackVizNode(Node):
 
     def tracks_cb(self, msg):
         self.last_tracks = msg
-        self.last_tracks_time = time.monotonic()
+        self.last_tracks_time = self.get_clock().now().nanoseconds * 1e-9
 
     def target_cb(self, msg):
         self.last_target = msg
-        self.last_target_time = time.monotonic()
+        self.last_target_time = self.get_clock().now().nanoseconds * 1e-9
 
     @staticmethod
     def _color(marker, rgb):
@@ -126,7 +124,7 @@ class TrackVizNode(Node):
         if self.last_tracks is None:
             return
 
-        now = time.monotonic()
+        now = self.get_clock().now().nanoseconds * 1e-9
         header = self.last_tracks.header
         array = MarkerArray()
 
@@ -136,7 +134,7 @@ class TrackVizNode(Node):
         array.markers.append(clear)
 
         # 数据断了超过 stale_timeout，只保留清理标记
-        if now - self.last_tracks_time > float(self.stale_timeout):
+        if not 0 <= now - self.last_tracks_time <= self.stale_timeout:
             self.pub.publish(array)
             return
 
@@ -144,7 +142,8 @@ class TrackVizNode(Node):
             self.last_target is not None and
             self.last_target.valid and
             self.last_target.status != "NONE" and
-            now - self.last_target_time <= float(self.stale_timeout)
+            self.last_target.header.frame_id == header.frame_id and
+            0 <= now - self.last_target_time <= self.stale_timeout
         )
         primary_id = self.last_target.track_id if target_fresh else None
 

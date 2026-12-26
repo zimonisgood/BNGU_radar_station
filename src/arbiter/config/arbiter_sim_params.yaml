@@ -1,0 +1,10 @@
+target_arbiter:
+  ros__parameters:
+    use_sim_time: true
+    expected_frame: field
+    max_future_age: 0.05
+    lidar_timeout: 0.4
+    camera_timeout: 1.2
+    fused_timeout: 1.0
+    switch_hold: 0.3
+    publish_rate: 10.0

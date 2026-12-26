@@ -1,0 +1,13 @@
+fusion_node:
+  ros__parameters:
+    use_sim_time: true
+    field_frame: field
+    max_pair_delta_ms: 60.0
+    wait_for_radar_ms: 250.0
+    max_sensor_age_ms: 700.0
+    # The Gazebo bridge produces a distorted image from its pinhole render.
+    image_is_distorted: true
+    min_pixel_gate: 32.0
+    pixel_gate_radius_m: 0.55
+    max_ground_distance_m: 1.2
+    identity_hold_s: 1.0

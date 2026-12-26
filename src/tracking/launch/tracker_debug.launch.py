@@ -14,7 +14,7 @@ def generate_launch_description():
     配合 JSONL 回放:
       ros2 launch tracking tracker_debug.launch.py
       ./scripts/cluster_replay.sh \
-          --input cluster_recordings/robot_moving.jsonl --rate 10
+          --input data/clusters/robot_moving.jsonl --rate 10
     """
     share = get_package_share_directory("tracking")
     config = os.path.join(share, "config", "tracker_params.yaml")
