@@ -1,19 +1,14 @@
-// 先验占据栅格背景过滤节点
+// Static-background occupancy filter with explicit map frame and memory budget.
 //
-// 原理:
-//   启动时把静态背景点云(与 ICP 目标同一份 PCD,同一坐标系)栅格化成 3D 占据体素,
-//   并向外膨胀 dilation 格以吸收 ICP 残差与雷达测距噪声。
-//   在线对 ICP 配准后的每一帧点云逐点查表:落入占据体素 -> 背景,否则 -> 前景。
-//
-// 数据流:
-//   input_topic (/registration/icp, 已配准到目标坐标系的 PointXYZI)
-//     -> 占据栅格查表
-//     -> foreground_topic (前景, 下游分割用)
-//     -> background_topic (背景, 仅 RViz 调试, 可关闭)
+// The prior PCD and the ICP output must be in the same map frame.  The grid is
+// built once at startup; a configurable voxel budget prevents accidental
+// multi-gigabyte allocations. A wrong frame is rejected without publishing.
+// A valid frame with no finite points produces an empty cloud.
 
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -21,14 +16,19 @@
 
 #include <Eigen/Core>
 
+#include <diagnostic_msgs/msg/diagnostic_array.hpp>
+#include <diagnostic_msgs/msg/diagnostic_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
+#include <pcl/common/point_tests.h>
+#include <pcl/io/pcd_io.h>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
-#include <pcl/common/point_tests.h>  // pcl::isFinite
-#include <pcl/io/pcd_io.h>
 #include <pcl_conversions/pcl_conversions.h>
+
+#include "registration/diagnostics.hpp"
+#include "registration/map_metadata.hpp"
 
 class BackgroundFilterNode : public rclcpp::Node
 {
@@ -36,109 +36,147 @@ public:
   BackgroundFilterNode()
   : Node("background_filter")
   {
-    input_topic_      = this->declare_parameter<std::string>("input_topic", "/registration/icp");
-    foreground_topic_ = this->declare_parameter<std::string>("foreground_topic", "/registration/foreground");
-    background_topic_ = this->declare_parameter<std::string>("background_topic", "/registration/background");
-    prior_file_       = this->declare_parameter<std::string>("prior_file", "");
+    input_topic_ = declare_parameter<std::string>("input_topic", "/registration/icp");
+    foreground_topic_ = declare_parameter<std::string>(
+      "foreground_topic", "/registration/foreground");
+    background_topic_ = declare_parameter<std::string>(
+      "background_topic", "/registration/background");
+    diagnostics_topic_ = declare_parameter<std::string>(
+      "diagnostics_topic", "/registration/background_diagnostics");
+    prior_file_ = declare_parameter<std::string>("prior_file", "");
+    prior_metadata_path_ = declare_parameter<std::string>("prior_metadata", "");
+    map_frame_ = declare_parameter<std::string>("map_frame", "");
 
-    voxel_size_           = this->declare_parameter<double>("voxel_size", 0.1);
-    dilation_             = this->declare_parameter<int>("dilation", 1);
-    min_points_per_voxel_ = this->declare_parameter<int>("min_points_per_voxel", 1);
-    publish_background_   = this->declare_parameter<bool>("publish_background", true);
+    voxel_size_ = declare_parameter<double>("voxel_size", 0.1);
+    dilation_ = declare_parameter<int>("dilation", 1);
+    min_points_per_voxel_ = declare_parameter<int>("min_points_per_voxel", 1);
+    publish_background_ = declare_parameter<bool>("publish_background", true);
+    max_voxels_ = declare_parameter<int64_t>("max_voxels", 20'000'000);
+    max_memory_mb_ = declare_parameter<double>("max_memory_mb", 256.0);
+    max_prior_points_ = declare_parameter<int64_t>("max_prior_points", 5'000'000);
+    require_prior_metadata_ = declare_parameter<bool>("require_prior_metadata", false);
+    verify_prior_hash_ = declare_parameter<bool>("verify_prior_hash", true);
 
-    if (voxel_size_ <= 0.0) {
-      RCLCPP_ERROR(this->get_logger(), "voxel_size 必须 > 0 (当前 %.3f)", voxel_size_);
-      throw std::runtime_error("invalid voxel_size");
+    if (!std::isfinite(voxel_size_) || voxel_size_ <= 0.0) {
+      throw std::invalid_argument("voxel_size must be > 0");
     }
-    if (dilation_ < 0) dilation_ = 0;
-    if (min_points_per_voxel_ < 1) min_points_per_voxel_ = 1;
+    if (dilation_ < 0 || min_points_per_voxel_ < 1 ||
+      min_points_per_voxel_ > std::numeric_limits<uint16_t>::max())
+    {
+      throw std::invalid_argument("invalid dilation or min_points_per_voxel");
+    }
+    if (max_voxels_ <= 0 || !std::isfinite(max_memory_mb_) || max_memory_mb_ <= 0.0 || max_prior_points_ <= 0) {
+      throw std::invalid_argument("memory budgets must be positive");
+    }
 
     buildOccupancyGrid(prior_file_);
 
     const rclcpp::QoS qos = rclcpp::QoS(10);
-    fg_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(foreground_topic_, qos);
+    fg_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(foreground_topic_, qos);
     if (publish_background_) {
-      bg_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(background_topic_, qos);
+      bg_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(background_topic_, qos);
     }
-    sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
+    diag_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
+      diagnostics_topic_, qos);
+    sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
       input_topic_, qos,
       std::bind(&BackgroundFilterNode::cloudCallback, this, std::placeholders::_1));
 
-    RCLCPP_INFO(this->get_logger(),
-      "背景过滤已启动: 订阅=%s 前景=%s 背景=%s | voxel=%.3fm dilation=%d",
-      input_topic_.c_str(), foreground_topic_.c_str(),
-      publish_background_ ? background_topic_.c_str() : "(关闭)",
-      voxel_size_, dilation_);
+    RCLCPP_INFO(
+      get_logger(),
+      "背景过滤已启动: 订阅=%s 前景=%s map_frame='%s' | voxel=%.3fm dilation=%d "
+      "max_voxels=%ld max_memory=%.1fMB",
+      input_topic_.c_str(), foreground_topic_.c_str(), map_frame_.c_str(),
+      voxel_size_, dilation_, static_cast<long>(max_voxels_), max_memory_mb_);
   }
 
 private:
-  // 把世界坐标映射到栅格整数索引(向下取整)
-  inline Eigen::Vector3i toIndex(float x, float y, float z) const
+  Eigen::Vector3i toIndex(float x, float y, float z) const
   {
-    return Eigen::Vector3i(
-      static_cast<int>(std::floor((x - origin_.x()) * inv_voxel_)),
-      static_cast<int>(std::floor((y - origin_.y()) * inv_voxel_)),
-      static_cast<int>(std::floor((z - origin_.z()) * inv_voxel_)));
+    const Eigen::Vector3d cell = (Eigen::Vector3d(x, y, z) - origin_) * inv_voxel_;
+    if ((cell.array() < 0).any() || (cell.array() >= dims_.cast<double>().array()).any()) {
+      return Eigen::Vector3i::Constant(-1);
+    }
+    return cell.cast<int>();
   }
 
-  inline bool inside(const Eigen::Vector3i & idx) const
+  bool inside(const Eigen::Vector3i & index) const
   {
-    return idx.x() >= 0 && idx.y() >= 0 && idx.z() >= 0 &&
-           idx.x() < dims_.x() && idx.y() < dims_.y() && idx.z() < dims_.z();
+    return index.x() >= 0 && index.y() >= 0 && index.z() >= 0 &&
+           index.x() < dims_.x() && index.y() < dims_.y() && index.z() < dims_.z();
   }
 
-  inline std::size_t flatten(const Eigen::Vector3i & idx) const
+  std::size_t flatten(const Eigen::Vector3i & index) const
   {
-    return (static_cast<std::size_t>(idx.z()) * dims_.y() + idx.y()) * dims_.x() + idx.x();
+    return (static_cast<std::size_t>(index.z()) * dims_.y() + index.y()) *
+           dims_.x() + index.x();
   }
 
   void buildOccupancyGrid(const std::string & path)
   {
     pcl::PointCloud<pcl::PointXYZ> prior;
     if (path.empty() || pcl::io::loadPCDFile<pcl::PointXYZ>(path, prior) < 0 || prior.empty()) {
-      RCLCPP_ERROR(this->get_logger(), "先验背景 PCD 加载失败或为空: '%s'", path.c_str());
-      throw std::runtime_error("prior cloud is empty");
+      throw std::runtime_error("prior cloud is empty or could not be loaded");
     }
+    if (static_cast<int64_t>(prior.size()) > max_prior_points_) {
+      throw std::runtime_error(
+        "prior point count " + std::to_string(prior.size()) +
+        " exceeds max_prior_points=" + std::to_string(max_prior_points_));
+    }
+    const auto error = registration::validateMapMetadata(
+      prior_metadata_path_, path, prior.size(), map_frame_,
+      require_prior_metadata_, verify_prior_hash_);
+    if (!error.empty()) throw std::runtime_error(error);
 
-    // 1) 包围盒(忽略 NaN/Inf),外扩 dilation 格,再各留 1 格余量
-    Eigen::Vector3f min_pt(std::numeric_limits<float>::max(),
-                           std::numeric_limits<float>::max(),
-                           std::numeric_limits<float>::max());
+    Eigen::Vector3f min_pt(
+      std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
+      std::numeric_limits<float>::max());
     Eigen::Vector3f max_pt = -min_pt;
     std::size_t valid = 0;
-    for (const auto & p : prior.points) {
-      if (!pcl::isFinite(p)) continue;
-      min_pt = min_pt.cwiseMin(p.getVector3fMap());
-      max_pt = max_pt.cwiseMax(p.getVector3fMap());
+    for (const auto & point : prior.points) {
+      if (!pcl::isFinite(point)) continue;
+      min_pt = min_pt.cwiseMin(point.getVector3fMap());
+      max_pt = max_pt.cwiseMax(point.getVector3fMap());
       ++valid;
     }
     if (valid == 0) {
-      RCLCPP_ERROR(this->get_logger(), "先验背景 PCD 中没有有效点");
       throw std::runtime_error("prior cloud has no finite points");
     }
 
-    const float margin = static_cast<float>((dilation_ + 1) * voxel_size_);
-    origin_    = (min_pt.array() - margin).matrix();
-    inv_voxel_ = static_cast<float>(1.0 / voxel_size_);
-    const Eigen::Vector3f extent = ((max_pt.array() + margin) - origin_.array()).matrix();
-    dims_ = ((extent * inv_voxel_).array().ceil().cast<int>() + 1).matrix();
-
-    const std::size_t total = static_cast<std::size_t>(dims_.x()) * dims_.y() * dims_.z();
-    // 每体素 1 字节,防止误配置导致超大内存
-    if (total > (1ull << 30)) {
-      RCLCPP_ERROR(this->get_logger(),
-        "栅格体素数 %zu 过大 (dims=%dx%dx%d),请增大 voxel_size", total, dims_.x(), dims_.y(), dims_.z());
-      throw std::runtime_error("occupancy grid too large");
+    // 在转为整数和相乘前逐轴检查，避免异常地图或分辨率导致溢出。
+    const double margin = (dilation_ + 1.0) * voxel_size_;
+    origin_ = min_pt.cast<double>().array() - margin;
+    inv_voxel_ = 1.0 / voxel_size_;
+    std::size_t total = 1;
+    for (int axis = 0; axis < 3; ++axis) {
+      const double cells = std::ceil((max_pt[axis] + margin - origin_[axis]) * inv_voxel_) + 1;
+      if (!std::isfinite(cells) || cells < 1 || cells > std::numeric_limits<int>::max() ||
+        cells > static_cast<std::size_t>(max_voxels_) / total)
+      {
+        throw std::runtime_error("occupancy grid exceeds budget: check voxel_size and map bounds");
+      }
+      dims_[axis] = static_cast<int>(cells);
+      total *= dims_[axis];
+    }
+    const double peak_mb = (static_cast<double>(total) *
+      (sizeof(uint16_t) + sizeof(uint8_t) + sizeof(uint8_t)) +
+      static_cast<double>(prior.size()) * sizeof(pcl::PointXYZ)) / 1048576.0;
+    if (peak_mb > max_memory_mb_) {
+      throw std::runtime_error(
+        "occupancy grid exceeds budget: dims=" + std::to_string(dims_.x()) + "x" +
+        std::to_string(dims_.y()) + "x" + std::to_string(dims_.z()) + " total=" +
+        std::to_string(total) + " estimated_peak=" + std::to_string(peak_mb) +
+        "MB limits max_voxels=" + std::to_string(max_voxels_) +
+        " max_memory_mb=" + std::to_string(max_memory_mb_));
     }
 
-    // 2) 点数统计 -> 阈值 -> 原始占据
     std::vector<uint16_t> counts(total, 0);
-    for (const auto & p : prior.points) {
-      if (!pcl::isFinite(p)) continue;
-      const Eigen::Vector3i idx = toIndex(p.x, p.y, p.z);
-      if (!inside(idx)) continue;
-      uint16_t & c = counts[flatten(idx)];
-      if (c < std::numeric_limits<uint16_t>::max()) ++c;
+    for (const auto & point : prior.points) {
+      if (!pcl::isFinite(point)) continue;
+      const Eigen::Vector3i index = toIndex(point.x, point.y, point.z);
+      if (!inside(index)) continue;
+      uint16_t & count = counts[flatten(index)];
+      if (count < std::numeric_limits<uint16_t>::max()) ++count;
     }
 
     std::vector<uint8_t> raw(total, 0);
@@ -152,7 +190,6 @@ private:
     counts.clear();
     counts.shrink_to_fit();
 
-    // 3) 膨胀:对每个原始占据体素,把 (2d+1)^3 邻域标记为占据
     occupied_.assign(total, 0);
     if (dilation_ == 0) {
       occupied_.swap(raw);
@@ -164,8 +201,8 @@ private:
             for (int dz = -dilation_; dz <= dilation_; ++dz) {
               for (int dy = -dilation_; dy <= dilation_; ++dy) {
                 for (int dx = -dilation_; dx <= dilation_; ++dx) {
-                  const Eigen::Vector3i n(x + dx, y + dy, z + dz);
-                  if (inside(n)) occupied_[flatten(n)] = 1;
+                  const Eigen::Vector3i neighbor(x + dx, y + dy, z + dz);
+                  if (inside(neighbor)) occupied_[flatten(neighbor)] = 1;
                 }
               }
             }
@@ -175,75 +212,154 @@ private:
     }
 
     std::size_t dilated_occupied = 0;
-    for (const auto v : occupied_) dilated_occupied += v;
-
-    RCLCPP_INFO(this->get_logger(),
-      "先验占据栅格构建完成: %zu 个点 -> 栅格 %dx%dx%d (%zu 体素, %.1f MB) | "
+    for (const auto value : occupied_) dilated_occupied += value;
+    RCLCPP_INFO(
+      get_logger(),
+      "先验占据栅格构建完成: %zu 个点 -> 栅格 %dx%dx%d (%zu 体素, 估计峰值 %.1f MB) | "
       "占据 %zu -> 膨胀后 %zu | 原点=(%.2f, %.2f, %.2f)",
-      valid, dims_.x(), dims_.y(), dims_.z(), total, total / 1048576.0,
+      valid, dims_.x(), dims_.y(), dims_.z(), total, peak_mb,
       raw_occupied, dilated_occupied, origin_.x(), origin_.y(), origin_.z());
+  }
+
+  void publishEmpty(
+    const std_msgs::msg::Header & header)
+  {
+    sensor_msgs::msg::PointCloud2 empty;
+    pcl::toROSMsg(pcl::PointCloud<pcl::PointXYZI>{}, empty);
+    empty.header = header;
+    fg_pub_->publish(empty);
+    if (publish_background_) bg_pub_->publish(empty);
+  }
+
+  void publishDiagnostic(
+    const std_msgs::msg::Header & header, uint8_t level,
+    const std::string & message, const std::map<std::string, std::string> & values)
+  {
+    diagnostic_msgs::msg::DiagnosticArray array;
+    array.header = header;
+    if (!map_frame_.empty()) array.header.frame_id = map_frame_;
+    array.status.push_back(registration::makeDiagnosticStatus(
+      "registration/background_filter", map_frame_.empty() ? "unknown" : map_frame_,
+      level, message, values));
+    diag_pub_->publish(array);
   }
 
   void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
   {
+    std_msgs::msg::Header header = msg->header;
+    std::map<std::string, std::string> values;
+    values["stamp"] = registration::formatStamp(header.stamp);
+    values["source_frame"] = header.frame_id;
+    values["map_frame"] = map_frame_;
+    values["prior_metadata_valid"] = "true";
+
+    if (!map_frame_.empty() && header.frame_id != map_frame_) {
+      publishDiagnostic(header, diagnostic_msgs::msg::DiagnosticStatus::ERROR,
+        "FRAME_MISMATCH", values);
+      return;
+    }
+    if (msg->data.empty() || msg->width == 0 || msg->height == 0) {
+      publishEmpty(header);
+      publishDiagnostic(header, diagnostic_msgs::msg::DiagnosticStatus::WARN,
+        "EMPTY_CLOUD", values);
+      return;
+    }
+
     pcl::PointCloud<pcl::PointXYZI> cloud;
     pcl::fromROSMsg(*msg, cloud);
-    if (cloud.empty()) return;
+    if (cloud.empty()) {
+      publishEmpty(header);
+      publishDiagnostic(header, diagnostic_msgs::msg::DiagnosticStatus::WARN,
+        "EMPTY_CLOUD", values);
+      return;
+    }
 
-    pcl::PointCloud<pcl::PointXYZI> foreground, background;
+    pcl::PointCloud<pcl::PointXYZI> foreground;
+    pcl::PointCloud<pcl::PointXYZI> background;
     foreground.reserve(cloud.size());
     if (publish_background_) background.reserve(cloud.size());
-
-    for (const auto & p : cloud.points) {
-      if (!pcl::isFinite(p)) continue;
-      const Eigen::Vector3i idx = toIndex(p.x, p.y, p.z);
-      // 栅格外的点一定不在先验背景里 -> 前景
-      const bool is_bg = inside(idx) && occupied_[flatten(idx)];
-      if (is_bg) {
-        if (publish_background_) background.push_back(p);
+    std::size_t finite = 0;
+    for (const auto & point : cloud.points) {
+      if (!pcl::isFinite(point)) continue;
+      ++finite;
+      const Eigen::Vector3i index = toIndex(point.x, point.y, point.z);
+      const bool is_background = inside(index) && occupied_[flatten(index)];
+      if (is_background) {
+        if (publish_background_) background.push_back(point);
       } else {
-        foreground.push_back(p);
+        foreground.push_back(point);
       }
     }
 
-    sensor_msgs::msg::PointCloud2 fg_msg;
-    pcl::toROSMsg(foreground, fg_msg);
-    fg_msg.header = msg->header;
-    fg_pub_->publish(fg_msg);
-
-    if (publish_background_) {
-      sensor_msgs::msg::PointCloud2 bg_msg;
-      pcl::toROSMsg(background, bg_msg);
-      bg_msg.header = msg->header;
-      bg_pub_->publish(bg_msg);
+    if (finite == 0) {
+      publishEmpty(header);
+      values["input_points"] = std::to_string(cloud.size());
+      publishDiagnostic(header, diagnostic_msgs::msg::DiagnosticStatus::WARN,
+        "ALL_NAN", values);
+      return;
     }
 
-    RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-      "背景过滤 | 输入 %zu -> 前景 %zu (%.1f%%)",
-      cloud.size(), foreground.size(), 100.0 * foreground.size() / cloud.size());
+    sensor_msgs::msg::PointCloud2 foreground_msg;
+    pcl::toROSMsg(foreground, foreground_msg);
+    foreground_msg.header = header;
+    if (!map_frame_.empty()) foreground_msg.header.frame_id = map_frame_;
+    fg_pub_->publish(foreground_msg);
+
+    if (publish_background_) {
+      sensor_msgs::msg::PointCloud2 background_msg;
+      pcl::toROSMsg(background, background_msg);
+      background_msg.header = header;
+      if (!map_frame_.empty()) background_msg.header.frame_id = map_frame_;
+      bg_pub_->publish(background_msg);
+    }
+
+    values["input_points"] = std::to_string(cloud.size());
+    values["finite_points"] = std::to_string(finite);
+    values["foreground_points"] = std::to_string(foreground.size());
+    values["background_points"] = std::to_string(finite - foreground.size());
+    values["foreground_ratio"] = registration::formatDouble(
+      static_cast<double>(foreground.size()) / static_cast<double>(finite));
+    publishDiagnostic(header, diagnostic_msgs::msg::DiagnosticStatus::OK, "OK", values);
+
+    RCLCPP_INFO_THROTTLE(
+      get_logger(), *get_clock(), 2000,
+      "背景过滤 | 输入 %zu (有限 %zu) -> 前景 %zu (%.1f%%)",
+      cloud.size(), finite, foreground.size(),
+      100.0 * static_cast<double>(foreground.size()) / static_cast<double>(finite));
   }
 
-  std::string input_topic_, foreground_topic_, background_topic_, prior_file_;
+  std::string input_topic_, foreground_topic_, background_topic_, diagnostics_topic_;
+  std::string prior_file_, prior_metadata_path_, map_frame_;
   double voxel_size_;
   int dilation_;
   int min_points_per_voxel_;
   bool publish_background_;
+  int64_t max_voxels_;
+  double max_memory_mb_;
+  int64_t max_prior_points_;
+  bool require_prior_metadata_, verify_prior_hash_;
 
-  // 稠密占据栅格(1 字节/体素),覆盖先验点云包围盒 + 膨胀余量
-  Eigen::Vector3f origin_;
+  Eigen::Vector3d origin_;
   Eigen::Vector3i dims_;
-  float inv_voxel_ = 0.0f;
+  double inv_voxel_ = 0.0;
   std::vector<uint8_t> occupied_;
 
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr sub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr fg_pub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr bg_pub_;
+  rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diag_pub_;
 };
 
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<BackgroundFilterNode>());
+  try {
+    rclcpp::spin(std::make_shared<BackgroundFilterNode>());
+  } catch (const std::exception & error) {
+    RCLCPP_FATAL(rclcpp::get_logger("background_filter"), "节点异常退出: %s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
   rclcpp::shutdown();
   return 0;
 }

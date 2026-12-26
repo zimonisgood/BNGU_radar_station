@@ -1,0 +1,27 @@
+# 仿真专用预处理参数（不改 ROI/SOR 算法，只换参数组）。
+# 覆盖西侧下倾 14° 的扫描范围，兼容旧侧向场地。
+roi_filter:
+  ros__parameters:
+    input_topic: "/livox/lidar"
+    output_topic: "/preprocess/roi"
+    x_min: 2.0
+    x_max: 31.0
+    y_min: -16.0
+    y_max: 16.0
+    z_min: -6.0
+    z_max: 4.0
+    negative: false
+
+invalid_removal:
+  ros__parameters:
+    input_topic: "/preprocess/roi"
+    output_topic: "/preprocess/valid"
+
+statistical_outlier:
+  ros__parameters:
+    input_topic: "/registration/foreground"
+    output_topic: "/preprocess/output"
+    # Gazebo 单目标前景只有 6-15 点，放宽邻居数与阈值，避免把整簇删掉
+    mean_k: 5
+    stddev_mul_thresh: 1.0
+    negative: false

@@ -1,0 +1,11 @@
+# 仿真专用欧式聚类参数（不改算法）。
+euclidean_cluster:
+  ros__parameters:
+    input_topic: "/preprocess/output"
+    output_topic: "/segment/clusters"
+    cluster_array_topic: "/segment/cluster_array"
+    # 保留同一车体的稀疏回波，减少与邻近结构合并
+    cluster_tolerance: 0.6
+    min_cluster_size: 3
+    max_cluster_size: 25000
+    log_cluster_centers: false

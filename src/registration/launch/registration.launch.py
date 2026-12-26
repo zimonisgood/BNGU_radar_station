@@ -2,14 +2,17 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 def generate_launch_description():
     """配准流水线: /preprocess/valid -> icp -> /registration/icp -> background_filter -> /registration/foreground"""
     pkg_share = get_package_share_directory('registration')
     config = os.path.join(pkg_share, 'config', 'registration_params.yaml')
-    # pcd_path = os.path.join(pkg_share, 'mesh', 'target.pcd')
-    pcd_path = os.path.join(pkg_share, 'mesh', 'desk_south.pcd')
+    default_map = os.path.join(pkg_share, 'mesh', 'desk_south.pcd')
+    pcd_path = LaunchConfiguration("map_pcd")
+    frame = LaunchConfiguration("map_frame")
 
     icp_node = Node(
         package = 'registration',
@@ -18,7 +21,7 @@ def generate_launch_description():
         output = 'screen',
         parameters=[
             config,
-            {'target_file': pcd_path},
+            {'target_file': pcd_path, 'map_frame': frame},
         ],
     )
 
@@ -30,11 +33,13 @@ def generate_launch_description():
         output = 'screen',
         parameters=[
             config,
-            {'prior_file': pcd_path},
+            {'prior_file': pcd_path, 'map_frame': frame},
         ],
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument("map_pcd", default_value=default_map),
+        DeclareLaunchArgument("map_frame", default_value="desk_south"),
         icp_node,
         background_filter_node,
     ])

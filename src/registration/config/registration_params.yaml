@@ -1,20 +1,47 @@
+# desk_south 为本地 PCD 坐标系，未经场地标定不可视为 field。
 icp:
   ros__parameters:
     input_topic: "/preprocess/valid"
     output_topic: "/registration/icp"
     target_topic: "/registration/target"
-    # target_file 必须是绝对路径,由 launch 根据功能包 share 目录拼接后传入并覆盖此处
+    pose_topic: "/registration/pose"
+    diagnostics_topic: "/registration/diagnostics"
+    # target_file 由 launch 根据功能包 share 目录拼接后传入并覆盖此处
     target_file: ""
+    # 可选的旁车 JSON；硬件旧 PCD 没有元数据时保持为空
+    target_metadata: ""
+    map_frame: "desk_south"
+    expected_source_frame: "livox_frame"
+
+    # 已知场地/安装初值 [x,y,z,roll,pitch,yaw]，单位 m/rad
+    initial_pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    use_tf_initial_guess: false
+    require_tf: false
+    use_previous_pose: true
+    tf_timeout: 0.2
 
     max_iterations: 50
     max_correspondence_distance: 0.5
-
-    # 体素降采样边长(米),<=0 表示不降采样
     target_leaf_size: 0.1
     source_leaf_size: 0.1
-
-    # fitness_score(对应点平均平方距离)超过该值视为配准失败,不更新位姿
     fitness_threshold: 0.05
+    min_source_points: 50
+
+    # 共视/残差与位姿跳变门限；硬件默认暂不启用覆盖门限，待现场验证后收紧
+    coverage_distance: 0.3
+    min_coverage: 0.0
+    max_translation_jump: 1.0
+    max_rotation_jump_deg: 30.0
+    max_pose_age: 2.0
+
+    # 回退默认关闭；开启时只允许有限帧数/有限时长，并标记 FALLBACK
+    enable_fallback: false
+    fallback_max_frames: 0
+    fallback_max_age: 0.5
+
+    publish_pose: true
+    require_target_metadata: false
+    verify_target_hash: false
 
 # 先验占据栅格背景过滤
 # 数据流: /registration/icp -> background_filter -> /registration/foreground (+ /registration/background 调试)
@@ -23,14 +50,19 @@ background_filter:
     input_topic: "/registration/icp"
     foreground_topic: "/registration/foreground"
     background_topic: "/registration/background"
-    # 先验背景 PCD,必须与 ICP 的 target_file 是同一坐标系(默认由 launch 传入同一文件)
+    diagnostics_topic: "/registration/background_diagnostics"
     prior_file: ""
+    prior_metadata: ""
+    map_frame: "desk_south"
 
-    # 体素边长(米)。越小越精细,但对 ICP 残差越敏感
     voxel_size: 0.1
-    # 膨胀格数:占据体素向外扩 N 格,用于吸收 ICP 残差与测距噪声(容差 ≈ N * voxel_size)
     dilation: 1
-    # 先验点云中一个体素至少要有多少个点才算占据,>1 可剔除建图时的零星飞点
     min_points_per_voxel: 1
-    # 是否发布背景点云(仅 RViz 调试用,正式运行可关闭节省带宽)
     publish_background: true
+
+    # 内存预算：体素数、估计峰值内存、先验点数
+    max_voxels: 20000000
+    max_memory_mb: 256.0
+    max_prior_points: 5000000
+    require_prior_metadata: false
+    verify_prior_hash: false

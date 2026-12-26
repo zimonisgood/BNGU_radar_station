@@ -4,14 +4,16 @@
 //   /livox/lidar (sensor_msgs/PointCloud2, Livox PointXYZRTL, xfer_format=0)
 //        -> pcl::fromROSMsg 转为 pcl::PointXYZI (按字段名映射 x/y/z/intensity)
 //        -> pcl::CropBox 按可配置的 x/y/z 边界(单位:米)裁剪
-//        -> 发布标准 sensor_msgs/PointCloud2 (PointXYZI) 到 /livox/lidar/roi
+//        -> 发布标准 sensor_msgs/PointCloud2 (PointXYZI) 到 /preprocess/roi
 //
 // 说明:MID-70 必须使用仓库自带的 livox_ros2_driver(基于 Livox-SDK)。
 //       该驱动版本已禁用 xfer_format=2(PointXYZI)分支,因此这里用 xfer_format=0
 //       作为输入,输出仍为标准 PointXYZI 点云,效果等价。
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <stdexcept>
 
 #include <Eigen/Core>
 
@@ -33,12 +35,17 @@ public:
     input_topic_  = this->declare_parameter<std::string>("input_topic", "/livox/lidar");
     output_topic_ = this->declare_parameter<std::string>("output_topic", "/preprocess/roi");
 
+    device_time_ = declare_parameter<bool>("device_time", false);
     x_min_ = this->declare_parameter<double>("x_min", -10.0);
     x_max_ = this->declare_parameter<double>("x_max",  10.0);
     y_min_ = this->declare_parameter<double>("y_min", -10.0);
     y_max_ = this->declare_parameter<double>("y_max",  10.0);
     z_min_ = this->declare_parameter<double>("z_min",  -2.0);
     z_max_ = this->declare_parameter<double>("z_max",   2.0);
+
+    if (!(x_min_ <= x_max_ && y_min_ <= y_max_ && z_min_ <= z_max_)) {
+      throw std::invalid_argument("invalid ROI bounds");
+    }
 
     // negative=true 时保留 ROI 盒子“之外”的点(反选)
     negative_ = this->declare_parameter<bool>("negative", false);
@@ -61,11 +68,29 @@ public:
 private:
   void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
   {
+    auto header = msg->header;
+    if (device_time_) {
+      // 未同步的设备使用开机时间。首帧对齐 ROS 时钟，保留采样间隔和重复帧。
+      const rclcpp::Time stamp(header.stamp);
+      if (!last_stamp_ || stamp < *last_stamp_) {
+        offset_ = now() - stamp;
+      }
+      last_stamp_ = stamp;
+      header.stamp = stamp + offset_;
+    }
+    sensor_msgs::msg::PointCloud2 out;
+    if (msg->width == 0 || msg->height == 0) {
+      out = *msg;
+      out.header = header;
+      pub_->publish(out);
+      return;
+    }
     // ROS -> PCL
     pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
     pcl::fromROSMsg(*msg, *cloud);
 
-    // CropBox 裁剪(非有限点在边界比较中为 false,会被自动剔除)
+    // 强制 CropBox 在正选和反选时都跳过非有限坐标。
+    cloud->is_dense = false;
     pcl::PointCloud<pcl::PointXYZI> roi;
     pcl::CropBox<pcl::PointXYZI> crop;
     crop.setInputCloud(cloud);
@@ -76,10 +101,8 @@ private:
     crop.setNegative(negative_);
     crop.filter(roi);
 
-    // PCL -> ROS,并沿用输入的 header(时间戳/frame_id)
-    sensor_msgs::msg::PointCloud2 out;
     pcl::toROSMsg(roi, out);
-    out.header = msg->header;
+    out.header = header;
     pub_->publish(out);
 
     RCLCPP_DEBUG(
@@ -91,6 +114,9 @@ private:
   std::string output_topic_;
   double x_min_, x_max_, y_min_, y_max_, z_min_, z_max_;
   bool negative_;
+  bool device_time_;
+  std::optional<rclcpp::Time> last_stamp_;
+  rclcpp::Duration offset_{0, 0};
 
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr sub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_;

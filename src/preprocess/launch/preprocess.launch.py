@@ -48,7 +48,8 @@ def generate_launch_description():
         executable='statistical_outlier_node',
         name='statistical_outlier',
         output='screen',
-        parameters=[config],
+        # 独立调试不启动配准，直接对有效点去噪。
+        parameters=[config, {'input_topic': '/preprocess/valid'}],
     )
 
     # RViz2 窗口一:原始点云 /livox/lidar

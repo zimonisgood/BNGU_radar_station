@@ -15,12 +15,12 @@
   <depend>libpcl-all-dev</depend>
   <depend>radar_interfaces</depend>
 
-  <!-- 总 launch(radar_station.launch.py)运行时需要:预处理流水线与 Livox 驱动 -->
-  <exec_depend>preprocess</exec_depend>
-  <exec_depend>livox_ros2_driver</exec_depend>
-
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

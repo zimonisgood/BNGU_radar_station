@@ -45,12 +45,18 @@ public:
 private:
   void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
   {
-    pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
-    pcl::fromROSMsg(*msg, *cloud);
+    if (msg->width == 0 || msg->height == 0) {
+      pub_->publish(*msg);
+      return;
+    }
+    pcl::PointCloud<pcl::PointXYZI> cloud;
+    pcl::fromROSMsg(*msg, cloud);
+    // PCL 对声明为 dense 的输入跳过检查，驱动标志不能代替坐标验证。
+    cloud.is_dense = false;
 
     pcl::PointCloud<pcl::PointXYZI> valid;
     std::vector<int> index;
-    pcl::removeNaNFromPointCloud(*cloud, valid, index);
+    pcl::removeNaNFromPointCloud(cloud, valid, index);
     valid.is_dense = true;  // 去除无效点后标记为稠密
 
     sensor_msgs::msg::PointCloud2 out;
@@ -60,7 +66,7 @@ private:
 
     RCLCPP_DEBUG(
       this->get_logger(), "输入点数: %zu -> 有效点数: %zu",
-      cloud->size(), valid.size());
+      cloud.size(), valid.size());
   }
 
   std::string input_topic_;

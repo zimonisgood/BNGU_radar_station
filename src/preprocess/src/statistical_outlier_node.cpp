@@ -11,7 +11,10 @@
 //     -> StatisticalOutlierRemoval
 //     -> 发布到 output_topic
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include <rclcpp/rclcpp.hpp>
@@ -38,6 +41,10 @@ public:
     // negative=true 时反选:只保留被判定为离群的点(调试用)
     negative_ = this->declare_parameter<bool>("negative", false);
 
+    if (mean_k_ < 1 || !std::isfinite(stddev_mul_thresh_) || stddev_mul_thresh_ < 0) {
+      throw std::invalid_argument("mean_k must be positive and stddev_mul_thresh non-negative");
+    }
+
     const rclcpp::QoS qos = rclcpp::QoS(10);
     pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(output_topic_, qos);
     sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
@@ -54,31 +61,36 @@ public:
 private:
   void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
   {
-    pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
-    pcl::fromROSMsg(*msg, *cloud);
-
-    // 背景过滤后前景可能为空帧:KdTree 无法处理空点云,直接透传空帧
-    if (cloud->empty()) {
+    if (msg->width == 0 || msg->height == 0) {
       pub_->publish(*msg);
       return;
     }
+    pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
+    pcl::fromROSMsg(*msg, *cloud);
 
+    // 样本不足两个时无法估计方差，按无离群点处理。
     pcl::PointCloud<pcl::PointXYZI> filtered;
+    if (cloud->size() < 2) {
+      if (negative_) cloud->clear();
+      publish(*cloud, msg->header);
+      return;
+    }
     pcl::StatisticalOutlierRemoval<pcl::PointXYZI> sor;
     sor.setInputCloud(cloud);
-    sor.setMeanK(mean_k_);
+    sor.setMeanK(static_cast<int>(std::min<std::size_t>(mean_k_, cloud->size() - 1)));
     sor.setStddevMulThresh(stddev_mul_thresh_);
     sor.setNegative(negative_);
     sor.filter(filtered);
 
-    sensor_msgs::msg::PointCloud2 out;
-    pcl::toROSMsg(filtered, out);
-    out.header = msg->header;
-    pub_->publish(out);
+    publish(filtered, msg->header);
+  }
 
-    RCLCPP_DEBUG(
-      this->get_logger(), "输入点数: %zu -> 去离群后点数: %zu",
-      cloud->size(), filtered.size());
+  void publish(const pcl::PointCloud<pcl::PointXYZI> & cloud, const std_msgs::msg::Header & header)
+  {
+    sensor_msgs::msg::PointCloud2 out;
+    pcl::toROSMsg(cloud, out);
+    out.header = header;
+    pub_->publish(out);
   }
 
   std::string input_topic_;

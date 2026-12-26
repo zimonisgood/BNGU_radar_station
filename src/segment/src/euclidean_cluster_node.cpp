@@ -13,6 +13,7 @@
 //     -> 发布到 output_topic
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -28,7 +29,6 @@
 #include <pcl/common/centroid.h>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
-#include <pcl/search/kdtree.h>
 #include <pcl/segmentation/extract_clusters.h>
 #include <pcl_conversions/pcl_conversions.h>
 
@@ -43,15 +43,15 @@ public:
     cluster_array_topic_ = this->declare_parameter<std::string>(
       "cluster_array_topic", "/segment/cluster_array");
 
-    // 空间距离阈值(米):两点欧式距离超过该值时一定不属于同一聚类。
+    // 聚类可通过相邻点传递连接，此值是邻域半径（米）。
     cluster_tolerance_ = this->declare_parameter<double>("cluster_tolerance", 1.0);
     // 聚类点数的上下限:过小的视为噪声丢弃,过大的视为背景/墙面丢弃。
     min_cluster_size_ = this->declare_parameter<int>("min_cluster_size", 20);
     max_cluster_size_ = this->declare_parameter<int>("max_cluster_size", 25000);
     // 每帧打印每个簇的质心；生产环境可设为 false 降低日志量
-    log_cluster_centers_ = this->declare_parameter<bool>("log_cluster_centers", true);
+    log_cluster_centers_ = this->declare_parameter<bool>("log_cluster_centers", false);
 
-    if (cluster_tolerance_ <= 0.0) {
+    if (!std::isfinite(cluster_tolerance_) || cluster_tolerance_ <= 0.0) {
       RCLCPP_ERROR(
         this->get_logger(), "cluster_tolerance 必须大于 0，当前值: %.3f",
         cluster_tolerance_);
@@ -104,24 +104,11 @@ private:
     pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
     pcl::fromROSMsg(*msg, *cloud);
 
-    if (cloud->empty()) {
-      radar_interfaces::msg::ClusterArray empty;
-      empty.header = msg->header;
-      cluster_array_pub_->publish(empty);
-      pub_->publish(*msg);
-      return;
-    }
-
-    // KdTree 作为近邻搜索结构, 供欧式聚类按距离扩张使用。
-    pcl::search::KdTree<pcl::PointXYZI>::Ptr tree(new pcl::search::KdTree<pcl::PointXYZI>());
-    tree->setInputCloud(cloud);
-
     std::vector<pcl::PointIndices> clusters;
     pcl::EuclideanClusterExtraction<pcl::PointXYZI> ec;
     ec.setClusterTolerance(static_cast<float>(cluster_tolerance_));
     ec.setMinClusterSize(min_cluster_size_);
     ec.setMaxClusterSize(max_cluster_size_);
-    ec.setSearchMethod(tree);
     ec.setInputCloud(cloud);
     ec.extract(clusters);
 
@@ -141,6 +128,7 @@ private:
     // 同时生成结构化 ClusterArray，供 tracking 使用。
     radar_interfaces::msg::ClusterArray cluster_array;
     cluster_array.header = msg->header;
+    cluster_array.clusters.reserve(clusters.size());
 
     // 给每个聚类打上不同的 intensity 标签, 便于在 RViz 中按 intensity 着色区分。
     pcl::PointCloud<pcl::PointXYZI> labeled;

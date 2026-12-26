@@ -1,0 +1,62 @@
+# 仿真专用配准参数：静态国赛场地，field 地图，lidar_link 输入。
+# target_file / target_metadata 由 launch 传入，避免把机器绝对路径写死在这里。
+icp:
+  ros__parameters:
+    input_topic: "/preprocess/valid"
+    output_topic: "/registration/icp"
+    target_topic: "/registration/target"
+    pose_topic: "/registration/pose"
+    diagnostics_topic: "/registration/diagnostics"
+    target_file: ""
+    target_metadata: ""
+    map_frame: "field"
+    expected_source_frame: "lidar_link"
+
+    # Task 01 实测的 field <- lidar_link 名义位姿；TF 可用时优先用 TF
+    initial_pose: [0.032, -16.940298, 1.4556, 3.141592654, 0.0, 1.570796327]
+    use_tf_initial_guess: true
+    require_tf: true
+    use_previous_pose: true
+    tf_timeout: 0.5
+
+    max_iterations: 60
+    max_correspondence_distance: 0.5
+    target_leaf_size: 0.1
+    source_leaf_size: 0.1
+    fitness_threshold: 0.05
+    min_source_points: 50
+
+    coverage_distance: 0.3
+    min_coverage: 0.3
+    max_translation_jump: 0.5
+    max_rotation_jump_deg: 10.0
+    max_pose_age: 2.0
+
+    enable_fallback: false
+    fallback_max_frames: 0
+    fallback_max_age: 0.5
+
+    publish_pose: true
+    require_target_metadata: true
+    verify_target_hash: true
+
+background_filter:
+  ros__parameters:
+    input_topic: "/registration/icp"
+    foreground_topic: "/registration/foreground"
+    background_topic: "/registration/background"
+    diagnostics_topic: "/registration/background_diagnostics"
+    prior_file: ""
+    prior_metadata: ""
+    map_frame: "field"
+
+    voxel_size: 0.1
+    dilation: 1
+    min_points_per_voxel: 1
+    publish_background: true
+
+    max_voxels: 20000000
+    max_memory_mb: 256.0
+    max_prior_points: 5000000
+    require_prior_metadata: true
+    verify_prior_hash: true

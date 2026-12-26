@@ -123,7 +123,7 @@ Visualization Manager:
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
-    Fixed Frame: base_link
+    Fixed Frame: desk_south
     Frame Rate: 30
   Name: root
   Tools:

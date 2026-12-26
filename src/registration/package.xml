@@ -12,6 +12,18 @@
     <depend>rclcpp</depend>
     <depend>sensor_msgs</depend>
     <depend>pcl_conversions</depend>
+    <depend>diagnostic_msgs</depend>
+    <depend>geometry_msgs</depend>
+    <depend>tf2</depend>
+    <depend>tf2_ros</depend>
+    <depend>boost</depend>
+    <depend>openssl</depend>
+
+    <exec_depend>ament_index_python</exec_depend>
+    <exec_depend>launch</exec_depend>
+    <exec_depend>launch_ros</exec_depend>
+
+    <test_depend>ament_cmake_gtest</test_depend>
 
     <export>
         <build_type>ament_cmake</build_type>
