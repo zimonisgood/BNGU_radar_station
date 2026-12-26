@@ -80,7 +80,7 @@ docs/_build/
 
 # PyBuilder
 .pybuilder/
-target/
+/target/
 
 # Jupyter Notebook
 .ipynb_checkpoints
@@ -150,3 +150,8 @@ cpp/build/
 cpp/test_cam
 cpp/test_enum
 *.engine
+
+# 本机配置、评测输出和额外构建树
+/.vscode/
+/outputs/
+/cpp/build_*/
