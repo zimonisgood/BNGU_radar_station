@@ -56,6 +56,7 @@ def configure(context):
              parameters=[str(camera / "camera_sim_params.yaml"), {
                  "config_file": cfg, "project_root": str(repo), "use_sim_time": True,
                  "infer_backend": get("camera_backend"), "color_target_fallback": False,
+                 "image_qos_reliability": get("camera_image_qos"),
              }], remappings=remap("/camera/detections", "/target/camera"),
              additional_env=node_env, output="screen"),
         Node(package="fusion", executable="fusion_node",
@@ -81,5 +82,10 @@ def generate_launch_description():
     }
     return LaunchDescription([
         *(DeclareLaunchArgument(name, default_value=value) for name, value in defaults.items()),
+        DeclareLaunchArgument(
+            "camera_image_qos", default_value="best_effort",
+            choices=["best_effort", "reliable"],
+            description="Reliability of the simulation camera image subscriber",
+        ),
         OpaqueFunction(function=configure),
     ])
