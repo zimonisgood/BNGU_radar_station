@@ -22,9 +22,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
+#include <deque>
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -62,16 +61,11 @@ struct ParsedClass {
 };
 
 ParsedClass parse_robot_class(const std::string & name) {
-  ParsedClass out;
-  if (name.size() >= 2 && (name[0] == 'R' || name[0] == 'B')) {
-    out.team = name.substr(0, 1);
-    try {
-      out.robot_id = std::stoi(name.substr(1));
-    } catch (...) {
-      out.robot_id = 0;
-    }
+  if (name.size() != 2 || (name[0] != 'R' && name[0] != 'B') ||
+      name[1] < '1' || name[1] > '7') {
+    return {};
   }
-  return out;
+  return {name.substr(0, 1), name[1] - '0'};
 }
 
 double stamp_seconds(const builtin_interfaces::msg::Time & stamp) {
@@ -128,7 +122,10 @@ public:
     target_topic_ = this->declare_parameter<std::string>(
       "target_topic", "/target/camera");
     target_frame_ = this->declare_parameter<std::string>(
-      "target_frame", "field");
+      "target_frame", "");
+    if (target_frame_.empty()) {
+      target_frame_ = camera_mode_ == "ros_image" ? "field" : "camera_map";
+    }
     diagnostics_topic_ = this->declare_parameter<std::string>(
       "diagnostics_topic", "/camera/diagnostics");
     diagnostics_rate_ = this->declare_parameter<double>(
@@ -162,7 +159,14 @@ public:
     color_target_max_detections_ = this->declare_parameter<int>(
       "color_target_max_detections", 8);
 
-    if (ground_roi_values.size() != 4) {
+    if (color_target_max_detections_ < 0 || !std::isfinite(ground_plane_z_) ||
+        !std::isfinite(ground_contact_offset_ratio_) || !std::isfinite(ground_max_range_m_) ||
+        !(ground_min_range_m_ >= 0 && ground_min_range_m_ < ground_max_range_m_)) {
+      throw std::invalid_argument("invalid color target count or ground geometry");
+    }
+    if (ground_roi_values.size() != 4 ||
+        !std::all_of(ground_roi_values.begin(), ground_roi_values.end(),
+          [](double value) { return std::isfinite(value); })) {
       throw std::invalid_argument("ground_roi must have four values [x_min,y_min,x_max,y_max]");
     }
     ground_roi_.x_min = ground_roi_values[0];
@@ -218,6 +222,9 @@ public:
     armor_names_ = radar::LoadClassNames(cfg_.Resolve(cfg_.armor_names_yaml));
     car_det_ = radar::CreateDetector(cfg_.infer_backend, &backend_, &error_);
     armor_det_ = radar::CreateDetector(cfg_.infer_backend, &backend_, &error_);
+    if (car_names_.empty() || armor_names_.empty()) {
+      throw std::runtime_error("车辆或装甲板类别表为空");
+    }
     if (!car_det_ || !armor_det_) {
       throw std::runtime_error("创建检测器失败: " + error_);
     }
@@ -238,10 +245,6 @@ public:
       if (!source_) {
         throw std::runtime_error("创建相机源失败: " + error_);
       }
-      if (!source_->Start()) {
-        throw std::runtime_error("启动相机源失败");
-      }
-
       const bool is_red = (cfg_.state == "R");
       if (!radar::LoadCalibrationAuto(
             cfg_.Resolve(is_red ? cfg_.calib_red_yaml : cfg_.calib_blue_yaml),
@@ -300,20 +303,13 @@ public:
     }
   }
 
-  ~CameraRosNode() override
-  {
-    if (source_) {
-      source_->Stop();
-    }
-  }
-
 private:
   bool map_pixel_to_field(const radar::MapPoint & mp, double & x_m, double & y_m) const
   {
-    if (calib_.M_ground.empty()) {
+    if (!mp.valid || mp.y >= cfg_.map_size.width || mp.x >= cfg_.map_size.height) {
       return false;
     }
-    // root Python 约定：map 图像 1 px = 1 cm。
+    // 历史单应性地图约定：map 图像 1 px = 1 cm。
     // state B: serial=(map.y, map.x)
     // state R: serial=(map_w - map.y, map_h - map.x)
     double sx = 0.0;
@@ -330,22 +326,6 @@ private:
     return true;
   }
 
-  void fill_empty_target(const builtin_interfaces::msg::Time & stamp)
-  {
-    radar_interfaces::msg::TargetPosition target;
-    target.header.stamp = stamp;
-    target.header.frame_id = target_frame_;
-    target.valid = false;
-    target.status = "NONE";
-    target.source = "camera";
-    target.track_id = 0;
-    target.confidence = 0.0f;
-    target.pose.pose.orientation.w = 1.0;
-    target.pose.covariance.fill(0.0);
-    target.twist.covariance.fill(0.0);
-    target_pub_->publish(target);
-  }
-
   // ---- 非 ROS 相机源路径（原硬件/图片/视频模式）----
 
   void process()
@@ -356,66 +336,54 @@ private:
     }
 
     ++processed_frames_;
-    process_frame(frame, this->now(), "camera");
+    process_frame(frame, this->now(), camera_frame_.empty() ? "camera" : camera_frame_);
   }
 
   // ---- ROS 图像路径 ----
 
   void receive_camera_info(const sensor_msgs::msg::CameraInfo::ConstSharedPtr & msg)
   {
-    std::lock_guard<std::mutex> lock(info_mutex_);
-    camera_info_ = msg;
+    reset_on_clock_jump();
+    camera_info_.push_back(msg);
+    if (camera_info_.size() > 64) camera_info_.pop_front();
     ++camera_info_frames_;
+  }
+
+  // 默认互斥回调组串行处理图像、内参与定时器。回放重置时清除上一轮数据。
+  void reset_on_clock_jump()
+  {
+    const auto clock = now().nanoseconds();
+    if (clock < last_clock_) {
+      latest_image_.reset();
+      camera_info_.clear();
+      has_last_processed_ = has_camera_info_stamp_ = camera_info_valid_ = false;
+    }
+    last_clock_ = clock;
   }
 
   void receive_image(const sensor_msgs::msg::Image::ConstSharedPtr & msg)
   {
+    reset_on_clock_jump();
     ++intake_frames_;
-    {
-      std::lock_guard<std::mutex> lock(slot_mutex_);
-      if (latest_image_ && stamp_less(msg->header.stamp, latest_stamp_)) {
-        ++intake_time_reversal_drops_;
-        return;
-      }
-      if (has_last_processed_ && stamp_less(msg->header.stamp, last_processed_stamp_)) {
-        ++intake_time_reversal_drops_;
-        return;
-      }
-      if (latest_image_) {
-        ++intake_overwritten_;
-      }
-      latest_image_ = msg;
-      latest_stamp_ = msg->header.stamp;
-      max_slot_depth_ = 1;
+    if ((latest_image_ && !stamp_less(latest_image_->header.stamp, msg->header.stamp)) ||
+        (has_last_processed_ && !stamp_less(last_processed_stamp_, msg->header.stamp))) {
+      ++intake_time_reversal_drops_;
+      return;
     }
-    if (input_only_) {
-      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
-        "ROS Image accepted: %ux%u %s -> bgr8 frame=%s stamp=%d.%09u clock=%.3f",
-        msg->width, msg->height, msg->encoding.c_str(), msg->header.frame_id.c_str(),
-        msg->header.stamp.sec, msg->header.stamp.nanosec, now().seconds());
-    }
+    if (latest_image_) ++intake_overwritten_;
+    latest_image_ = msg;
+    max_slot_depth_ = 1;
+    if (input_only_) process_latest_image();
   }
 
   void process_latest_image()
   {
-    sensor_msgs::msg::Image::ConstSharedPtr msg;
-    builtin_interfaces::msg::Time stamp;
-    {
-      std::lock_guard<std::mutex> lock(slot_mutex_);
-      if (!latest_image_) {
-        return;
-      }
-      msg = latest_image_;
-      stamp = latest_stamp_;
-      latest_image_.reset();
-      if (has_last_processed_ && stamp_less(stamp, last_processed_stamp_)) {
-        ++process_time_reversal_drops_;
-        last_detail_ = "image stamp moved backwards; frame dropped";
-        return;
-      }
-      last_processed_stamp_ = stamp;
-      has_last_processed_ = true;
-    }
+    reset_on_clock_jump();
+    if (!latest_image_) return;
+    const auto msg = std::move(latest_image_);
+    const auto stamp = msg->header.stamp;
+    last_processed_stamp_ = stamp;
+    has_last_processed_ = true;
 
     cv_bridge::CvImageConstPtr image;
     try {
@@ -434,7 +402,14 @@ private:
     }
 
     ++processed_frames_;
-    process_frame(image->image, stamp, msg->header.frame_id);
+    if (input_only_) {
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
+        "ROS Image accepted: %ux%u %s -> bgr8 frame=%s stamp=%d.%09u clock=%.3f",
+        msg->width, msg->height, msg->encoding.c_str(), msg->header.frame_id.c_str(),
+        msg->header.stamp.sec, msg->header.stamp.nanosec, now().seconds());
+      return;
+    }
+    process_frame(image->image, stamp, msg->header.frame_id.empty() ? camera_frame_ : msg->header.frame_id);
   }
 
   // ---- 每帧检测与定位 ----
@@ -515,72 +490,12 @@ private:
     const std::vector<radar::Detection> cars = car_det_->Predict(frame);
     std::vector<RawDetection> detections;
 
-    std::vector<cv::Rect> positions;
-    std::vector<cv::Mat> rois;
-    std::vector<std::pair<float, int>> entries;
-    for (int i = 0; i < static_cast<int>(cars.size()); ++i) {
-      if (cars[i].cls != "car") {
-        continue;
-      }
-      const cv::Rect r = cars[i].xywh & cv::Rect(0, 0, frame.cols, frame.rows);
-      if (r.width <= 1 || r.height <= 1) {
-        continue;
-      }
-      entries.push_back({cars[i].conf, i});
-    }
-    std::sort(
-      entries.begin(), entries.end(),
-      [](const auto & a, const auto & b) { return a.first > b.first; });
-    if (!cfg_.multi_car_recognition && !entries.empty()) {
-      entries.resize(1);
-    }
-    for (const auto & e : entries) {
-      const cv::Rect r = cars[e.second].xywh & cv::Rect(0, 0, frame.cols, frame.rows);
-      rois.push_back(frame(r).clone());
-      positions.push_back(r);
-    }
-
-    if (!rois.empty()) {
-      const auto pack = radar::PackRoisToCanvas(
-        rois, cfg_.canvas_size, cfg_.canvas_padding);
-      for (std::size_t ci = 0; ci < pack.first.size(); ++ci) {
-        const auto armor = armor_det_->Predict(pack.first[ci]);
-        for (const auto & pr : pack.second[ci]) {
-          const radar::Detection * best = nullptr;
-          for (const auto & d : armor) {
-            const float cx = d.xywh.x + d.xywh.width * 0.5f;
-            const float cy = d.xywh.y + d.xywh.height * 0.5f;
-            if (cx >= pr.rx && cx < pr.rx + pr.rw &&
-              cy >= pr.ry && cy < pr.ry + pr.rh)
-            {
-              if (!best || d.conf > best->conf) {
-                best = &d;
-              }
-            }
-          }
-          if (!best) {
-            continue;
-          }
-
-          const cv::Rect & pos = positions[pr.roi_idx];
-          RawDetection detection;
-          detection.class_name = best->cls;
-          const ParsedClass parsed = parse_robot_class(best->cls);
-          detection.team = parsed.team;
-          detection.robot_id = parsed.robot_id;
-          detection.identity_unknown =
-            parsed.team.empty() || parsed.robot_id <= 0;
-          detection.confidence = best->conf;
-          detection.box = cv::Rect(
-            best->xywh.x - pr.rx + pos.x,
-            best->xywh.y - pr.ry + pos.y,
-            best->xywh.width, best->xywh.height);
-          // 车体框覆盖机器人整体，底部中心更接近地面接触点；
-          // 装甲框只用于身份，不用其底边做地面投影。
-          detection.ground_box = pos;
-          detections.push_back(detection);
-        }
-      }
+    for (const auto & robot : radar::DetectArmor(frame, cars, *armor_det_, cfg_)) {
+      const auto & armor = robot.armor;
+      const auto parsed = parse_robot_class(armor.cls);
+      // 装甲框用于身份关联，车体框底部用于地面投影。
+      detections.push_back({armor.cls, parsed.team, parsed.robot_id, armor.conf,
+                            armor.xywh, robot.car, parsed.robot_id == 0});
     }
 
     if (color_target_fallback_ && detections.empty()) {
@@ -597,31 +512,27 @@ private:
     std::string tf_error;
     if (ros_mode) {
       sensor_msgs::msg::CameraInfo::ConstSharedPtr info;
-      {
-        std::lock_guard<std::mutex> lock(info_mutex_);
-        info = camera_info_;
+      has_camera_info_stamp_ = false;
+      for (auto it = camera_info_.rbegin(); it != camera_info_.rend(); ++it) {
+        const auto & info_stamp = (*it)->header.stamp;
+        if (info_stamp == stamp) {
+          info = *it;
+          break;
+        }
+        if (!info && info_stamp.sec == 0 && info_stamp.nanosec == 0) info = *it;
       }
       if (info) {
         intrinsics.width = static_cast<int>(info->width);
         intrinsics.height = static_cast<int>(info->height);
-        intrinsics.K = cv::Matx33d(
-          info->k[0], info->k[1], info->k[2],
-          info->k[3], info->k[4], info->k[5],
-          info->k[6], info->k[7], info->k[8]);
-        if (!info->d.empty()) {
-          intrinsics.D = cv::Mat(1, static_cast<int>(info->d.size()), CV_64F);
-          for (std::size_t i = 0; i < info->d.size(); ++i) {
-            intrinsics.D.at<double>(static_cast<int>(i)) = info->d[i];
-          }
-        }
+        intrinsics.K = cv::Matx33d(info->k.data());
+        intrinsics.D = cv::Mat(info->d, true);
         intrinsics.distortion_model = info->distortion_model;
         intrinsics.frame_id = info->header.frame_id;
         camera_info_error.clear();
         camera_info_valid = radar::ValidateCameraInfo(
           intrinsics, frame.cols, frame.rows, &camera_info_error);
         if (camera_info_valid && image_is_undistorted_) {
-          // 整流后的图像（如 Gazebo fusion 的 /camera/image_raw）仍需
-          // 校验原始 D，但投影时不能再做一次去畸变。
+          // 整流图只校验原始 D，投影时不再去畸变。
           intrinsics.D.release();
         }
         camera_info_stamp_ = info->header.stamp;
@@ -632,10 +543,7 @@ private:
         ? "OK"
         : (intrinsics.width == 0 ? "NO_CAMERA_INFO" : "CAMERA_INFO_INVALID");
 
-      std::string image_frame = frame_id;
-      if (image_frame.empty()) {
-        image_frame = camera_frame_;
-      }
+      const auto & image_frame = frame_id;
       if (camera_info_valid && !intrinsics.frame_id.empty() &&
           !image_frame.empty() && intrinsics.frame_id != image_frame)
       {
@@ -675,7 +583,6 @@ private:
     array.header.stamp = stamp;
     array.header.frame_id = frame_id;
 
-    bool have_best = false;
     radar_interfaces::msg::TargetPosition best_target;
     best_target.header.stamp = stamp;
     best_target.header.frame_id = target_frame_;
@@ -723,6 +630,7 @@ private:
             static_cast<float>(raw.box.y) + 1.5f * static_cast<float>(raw.box.height),
             static_cast<float>(frame.rows - 1));
           const auto mp = radar::MapCameraPoint({px, py}, calib_, mask_);
+          projection.status = radar::ProjectionStatus::OUT_OF_RANGE;
           double field_x = 0.0;
           double field_y = 0.0;
           if (map_pixel_to_field(mp, field_x, field_y)) {
@@ -763,8 +671,7 @@ private:
         det.field_position.y = projection.point.y;
         det.field_position.z = projection.point.z;
         ++localized;
-        if (!have_best || raw.confidence > best_target.confidence) {
-          have_best = true;
+        if (!best_target.valid || raw.confidence > best_target.confidence) {
           best_target.valid = true;
           best_target.status = "DETECTED";
           best_target.track_id = static_cast<uint32_t>(std::max(raw.robot_id, 0));
@@ -783,7 +690,9 @@ private:
     last_localized_ = localized;
     localized_total_ += localized;
     last_localization_status_ = last_status;
-    if (!camera_info_valid) {
+    if (!ros_mode) {
+      last_detail_ = calib_.M_ground.empty() ? "no homography" : "";
+    } else if (!camera_info_valid) {
       last_detail_ = camera_info_error;
     } else if (!tf_ok) {
       last_detail_ = tf_error;
@@ -792,11 +701,7 @@ private:
     }
 
     detections_pub_->publish(array);
-    if (have_best) {
-      target_pub_->publish(best_target);
-    } else {
-      fill_empty_target(stamp);
-    }
+    target_pub_->publish(best_target);
   }
 
   diagnostic_msgs::msg::KeyValue value(
@@ -813,11 +718,7 @@ private:
     diagnostic_msgs::msg::DiagnosticStatus status;
     status.name = "camera_ros_node";
     status.hardware_id = "camera";
-    int queue_depth = 0;
-    {
-      std::lock_guard<std::mutex> lock(slot_mutex_);
-      queue_depth = latest_image_ ? 1 : 0;
-    }
+    const int queue_depth = latest_image_ ? 1 : 0;
     const bool ros_mode = (camera_mode_ == "ros_image");
     const bool healthy = ros_mode
       ? (camera_info_valid_ && last_localization_status_ != "NO_TF" &&
@@ -835,8 +736,6 @@ private:
     status.values.push_back(value("intake_overwritten", std::to_string(intake_overwritten_)));
     status.values.push_back(value("intake_time_reversal_drops",
       std::to_string(intake_time_reversal_drops_)));
-    status.values.push_back(value("process_time_reversal_drops",
-      std::to_string(process_time_reversal_drops_)));
     status.values.push_back(value("conversion_failures", std::to_string(conversion_failures_)));
     status.values.push_back(value("camera_info_frames", std::to_string(camera_info_frames_)));
     status.values.push_back(value("camera_info_valid", camera_info_valid_ ? "true" : "false"));
@@ -896,22 +795,19 @@ private:
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
-  std::mutex slot_mutex_;
+  int64_t last_clock_ = 0;
   sensor_msgs::msg::Image::ConstSharedPtr latest_image_;
-  builtin_interfaces::msg::Time latest_stamp_;
   builtin_interfaces::msg::Time last_processed_stamp_;
   bool has_last_processed_ = false;
   uint64_t intake_frames_ = 0;
   uint64_t intake_overwritten_ = 0;
   uint64_t intake_time_reversal_drops_ = 0;
-  uint64_t process_time_reversal_drops_ = 0;
   uint64_t processed_frames_ = 0;
   uint64_t conversion_failures_ = 0;
   uint64_t tf_failures_ = 0;
   int max_slot_depth_ = 0;
 
-  std::mutex info_mutex_;
-  sensor_msgs::msg::CameraInfo::ConstSharedPtr camera_info_;
+  std::deque<sensor_msgs::msg::CameraInfo::ConstSharedPtr> camera_info_;
   uint64_t camera_info_frames_ = 0;
   builtin_interfaces::msg::Time camera_info_stamp_;
   bool has_camera_info_stamp_ = false;

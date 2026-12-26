@@ -1,60 +1,27 @@
-# PFA Radar C++ MVP
+# 相机核心与独立调试工具
 
-Linux rewrite of the radar core pipeline:
+ROS 的 `camera_ros_node` 与独立程序共用 `radar_core`。车体检测器先选出车辆，装甲检测器再从每辆车的裁剪图中选择置信度最高的装甲板。多辆车共用一张画布，放不下的大车单独推理。
 
-**camera → dual YOLO → perspective map → bench**
+## 无相机回归
 
-## Features
-
-- Frame sources: test image/video, USB camera, Hikvision MVS (`RADAR_WITH_MVS`)
-- Detectors: TensorRT (`.engine`) when available; OpenCV DNN ONNX fallback
-- Multi-car ROI canvas packing (same idea as Python `pack_rois_to_canvas`)
-- Calibration load from `.npy` or YAML; ground / height homography + mask
-- Perf timers and `--bench` report
-
-## Build
+在仓库根目录进入 `cpp`，使用 OpenCV 4、yaml-cpp 和 C++17 编译器。所有独立程序默认从当前目录读取 `configs/config.yaml`，其中的 `paths.project_root` 默认为 `..`。
 
 ```bash
 cd cpp
-cmake -S . -B build -DRADAR_WITH_TENSORRT=ON -DRADAR_WITH_MVS=ON
-cmake --build build -j
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRADAR_WITH_TENSORRT=OFF
+cmake --build build -j2
+./build/yolo_bench
+./build/radar_main --test --bench
 ```
 
-If TensorRT/CUDA are missing, CMake falls back to OpenCV DNN only.
+第一条运行命令只测车体模型。第二条使用测试图跑完整流程，跳过预热帧，报告写入仓库下的 `outputs/bench/camera.md`。移除 `--bench` 可显示图像，按 Esc 或 q 退出。`--test` 优先读取配置的测试视频，视频路径为空时使用测试图。
 
-Dependencies: OpenCV 4, yaml-cpp, optional CUDA+TensorRT, optional Hikvision MVS (`/opt/MVS`).
+## 接入设备
 
-## Config
+- CMake 默认查找海康 MVS（`/opt/MVS` 或 `MVS_ROOT`）。先用 `./build/hik_viewer configs/config.yaml hik` 检查取流，关闭预览后再启动识别。USB 相机使用 `video` 模式。
+- OpenCV DNN 使用仓库中的 FP32 ONNX。TensorRT 需要 CUDA、TensorRT 开发库和匹配本机的引擎。配置时添加 `-DRADAR_WITH_TENSORRT=ON`，运行配置中设置 `global.infer_backend: tensorrt`。显式启用而依赖缺失时构建会失败。
+- 直连模式使用红蓝方各自的地面和高台单应矩阵。优先加载 `configs/calib_*.yaml`，失败后尝试 `resources/calibration` 中的 NPY。更换机位后需重新标定。可用 `python3 tools/export_calib_to_yaml.py ../resources/calibration/arrays_test_blue.npy -o /tmp/calib_blue.yaml` 导出并核对矩阵。
 
-Edit `configs/config.yaml`. Paths are relative to `paths.project_root` (default `..` = repo root).
+## ROS 图像输入
 
-Export calibration YAML from Python `.npy`:
-
-```bash
-python3 tools/export_calib_to_yaml.py ../arrays_test_blue.npy -o configs/calib_blue.yaml
-python3 tools/export_calib_to_yaml.py ../arrays_test_red.npy -o configs/calib_red.yaml
-```
-
-## Run
-
-```bash
-# test image pipeline
-./build/radar_main configs/config.yaml
-
-# benchmark
-./build/radar_main configs/config.yaml --bench
-
-# camera preview
-./build/hik_viewer configs/config.yaml hik
-
-# single-model bench
-./build/yolo_bench configs/config.yaml
-```
-
-For production: `camera_mode: hik`, `infer_backend: tensorrt`, engines under `models/`.
-
-**Note:** stock `models/*.onnx` may be FP16. OpenCV DNN needs FP32 (`models/*_fp32.onnx`). Prefer TensorRT on GPU machines.
-
-## Phase 5+
-
-See `tools/ROADMAP_PHASE5.md` (filters, blind-zone, serial, double vulnerability, recording).
+`camera_mode:=ros_image` 使用图像时间戳及光学坐标系。发布同时间戳、同光学坐标系的 CameraInfo，固定内参也可使用零时间戳。确保 TF 能在成像时刻从光学坐标系变换到 `field`。相机节点用车体框底边中心与地面求交，缺少内参或 TF 时仅保留二维检测。Gazebo 的 `/camera/image_raw` 带畸变，对应相机参数 `image_is_undistorted: false` 和融合参数 `image_is_distorted: true`。输入已去畸变的图像时两项同时反转，并让 K 与实际图像匹配。

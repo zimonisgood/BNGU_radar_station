@@ -15,15 +15,14 @@ camera_ros_node:
     ground_contact_offset_ratio: 0.0
     ground_roi: [0.0, 0.0, 1.0, 1.0]
     tf_timeout_ms: 100
-    # station_assembly/fusion.py 已用 K/D 整流 /camera/image_raw，CameraInfo
-    # 仍保留原始 D，因此投影时不能再去畸变一次。
-    image_is_undistorted: true
+    # Gazebo 桥将针孔图像重映射为有畸变的原图，投影时使用 CameraInfo.D。
+    image_is_undistorted: false
     detections_topic: "/camera/detections"
     target_topic: "/target/camera"
     diagnostics_topic: "/camera/diagnostics"
     diagnostics_rate: 1.0
     # 仅用于仿真的色靶几何通路；实机 YAML 保持 false。
-    color_target_fallback: true
+    color_target_fallback: false
     color_target_min_area_px: 300
     color_target_min_saturation: 120
     color_target_min_value: 50

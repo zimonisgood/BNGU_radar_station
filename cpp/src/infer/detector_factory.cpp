@@ -1,5 +1,5 @@
 #include "radar/infer/detector.hpp"
-#include <cstring>
+#include <stdexcept>
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
 #ifdef RADAR_WITH_TENSORRT
@@ -19,17 +19,16 @@ class YoloOnnxCv : public Detector {
   }
   std::vector<Detection> Predict(const cv::Mat& bgr) override {
     LetterboxInfo lb; cv::Mat lbimg=Letterbox(bgr,cfg_.img_size,lb,false);
-    cv::Mat rgb; cv::cvtColor(lbimg,rgb,cv::COLOR_BGR2RGB);
-    cv::Mat blob; cv::dnn::blobFromImage(rgb,blob,1./255.,cv::Size(cfg_.img_size,cfg_.img_size),cv::Scalar(),false,false,CV_32F);
-    net_.setInput(blob); cv::Mat out=net_.forward();
-    int np=0,na=0; std::vector<float> buf; const float* data=nullptr;
-    if (out.dims==3) {
-      if (out.size[2]<=64) { np=out.size[1]; na=out.size[2]; buf.resize((size_t)np*na);
-        for(int i=0;i<np;++i) std::memcpy(buf.data()+(size_t)i*na,out.ptr<float>(0,i),sizeof(float)*na); data=buf.data(); }
-      else { na=out.size[1]; np=out.size[2]; buf.resize((size_t)np*na);
-        for(int c=0;c<na;++c){ const float* s=out.ptr<float>(0,c); for(int i=0;i<np;++i) buf[(size_t)i*na+c]=s[i]; } data=buf.data(); }
-    } else if (out.dims==2) { np=out.rows; na=out.cols; data=out.ptr<float>(0); } else return {};
-    return NmsYoloV5(data,np,na,cfg_.conf_thres,cfg_.iou_thres,cfg_.max_det,names_,lb,bgr.size());
+    net_.setInput(cv::dnn::blobFromImage(lbimg, 1.0 / 255, {}, {}, true));
+    cv::Mat out = net_.forward();
+    if (out.dims == 3 && out.size[0] == 1) out = out.reshape(1, out.size[1]);
+    const int fields = 5 + static_cast<int>(names_.size());
+    if (out.rows == fields && out.cols != fields) out = out.t();
+    if (out.dims != 2 || out.cols != fields || out.type() != CV_32F) {
+      throw std::runtime_error("ONNX output must be [N,5+classes] or [5+classes]");
+    }
+    return NmsYoloV5(out.ptr<float>(), out.rows, fields, cfg_.conf_thres, cfg_.iou_thres,
+                     cfg_.max_det, names_, lb, bgr.size());
   }
   std::string BackendName() const override { return "opencv_dnn"; }
  private:

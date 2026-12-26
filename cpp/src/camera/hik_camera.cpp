@@ -53,7 +53,7 @@ HikCamera::HikCamera(std::string serial, double exposure_us, double gain)
 HikCamera::~HikCamera() { Stop(); }
 
 bool HikCamera::Start() {
-  if (!OpenDevice()) return false;
+  if (worker_.joinable() || !OpenDevice()) return false;
   running_.store(true);
   worker_ = std::thread([this] { Loop(); });
   return true;
@@ -74,7 +74,7 @@ void HikCamera::Stop() {
 bool HikCamera::GetLatest(cv::Mat& out_bgr) {
   std::lock_guard<std::mutex> lk(mu_);
   if (latest_.empty()) return false;
-  out_bgr = latest_.clone();
+  out_bgr = std::move(latest_);
   return true;
 }
 
@@ -86,6 +86,7 @@ bool HikCamera::OpenDevice() {
     return false;
   }
 
+  initialized_ = true;
   MV_CC_DEVICE_INFO_LIST list{};
   // 与 Python hik_camera.enum_devices 对齐：网口+USB+未知+1394+CameraLink
   const unsigned int tlayer =
@@ -153,13 +154,15 @@ bool HikCamera::OpenDevice() {
 
 void HikCamera::CloseDevice() {
   if (handle_) {
-    // StopGrabbing 可能已在 Stop() 调过，重复调用一般可接受
-    MV_CC_StopGrabbing(handle_);
+
     MV_CC_CloseDevice(handle_);
     MV_CC_DestroyHandle(handle_);
     handle_ = nullptr;
   }
-  MV_CC_Finalize();
+  if (initialized_) {
+    MV_CC_Finalize();
+    initialized_ = false;
+  }
 }
 
 cv::Mat HikCamera::ConvertFrame(const unsigned char* data, int w, int h, unsigned int pixel_type) {

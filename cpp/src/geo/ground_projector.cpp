@@ -71,16 +71,14 @@ bool ValidateCameraInfo(const CameraIntrinsics& intrinsics, int image_width,
       std::to_string(image_width) + "x" + std::to_string(image_height));
   }
   const cv::Matx33d& k = intrinsics.K;
-  if (!Finite(k(0, 0)) || !Finite(k(1, 1)) || !Finite(k(0, 2)) ||
-      !Finite(k(1, 2)) || !Finite(k(2, 2)))
-  {
+  if (!std::all_of(std::begin(k.val), std::end(k.val), Finite)) {
     return fail("CameraInfo K contains non-finite values");
   }
   if (k(0, 0) <= 1e-6 || k(1, 1) <= 1e-6) {
     return fail("CameraInfo fx/fy must be positive");
   }
-  if (k(2, 2) == 0.0) {
-    return fail("CameraInfo K(2,2) is zero");
+  if (k(2, 2) != 1.0 || k(2, 0) != 0.0 || k(2, 1) != 0.0) {
+    return fail("CameraInfo K must end in [0,0,1]");
   }
   if (k(0, 2) < 0.0 || k(0, 2) > static_cast<double>(image_width) ||
       k(1, 2) < 0.0 || k(1, 2) > static_cast<double>(image_height))

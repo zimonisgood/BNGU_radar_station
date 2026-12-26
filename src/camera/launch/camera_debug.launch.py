@@ -30,7 +30,8 @@ def generate_launch_description():
       /camera/diagnostics
     """
     prefix = Path(get_package_prefix("camera")).resolve()
-    ws_dir = prefix.parent.parent
+    ws_dir = next((root for root in (*prefix.parents, Path.cwd())
+                   if (root / "cpp/configs/config.yaml").is_file()), Path.cwd())
     config = os.path.join(
         get_package_share_directory("camera"), "config", "camera_params.yaml")
 
@@ -44,7 +45,7 @@ def generate_launch_description():
             description="cpp 配置里的项目根目录"),
         DeclareLaunchArgument(
             "camera_mode", default_value="test",
-            description="test / hik"),
+            description="test / hik / ros_image"),
         DeclareLaunchArgument(
             "infer_backend", default_value="opencv_dnn",
             description="opencv_dnn / tensorrt"),
@@ -58,8 +59,8 @@ def generate_launch_description():
             "camera_info_topic", default_value="/camera/camera_info",
             description="CameraInfo 话题（camera_mode=ros_image）"),
         DeclareLaunchArgument(
-            "target_frame", default_value="field",
-            description="地面定位目标坐标系"),
+            "target_frame", default_value="",
+            description="默认 ROS 图像用 field，单应性地图用 camera_map"),
         Node(
             package="camera",
             executable="camera_ros_node",
@@ -76,7 +77,7 @@ def generate_launch_description():
                         LaunchConfiguration("process_rate"), value_type=float),
                     "image_topic": LaunchConfiguration("image_topic"),
                     "camera_info_topic": LaunchConfiguration("camera_info_topic"),
-                    "target_frame": LaunchConfiguration("target_frame"),
+                    "target_frame": ParameterValue(LaunchConfiguration("target_frame"), value_type=str),
                 },
             ],
         ),

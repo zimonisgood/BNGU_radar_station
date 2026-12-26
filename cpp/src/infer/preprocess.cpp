@@ -17,8 +17,8 @@ cv::Mat Letterbox(const cv::Mat& bgr, int new_shape, LetterboxInfo& info, bool a
   return out;
 }
 void ScaleBoxes(const LetterboxInfo& info, const cv::Size& orig, std::vector<cv::Rect2f>& boxes) {
-  float gain=std::min((float)info.out_h/orig.height,(float)info.out_w/orig.width);
-  float px=(info.out_w-orig.width*gain)/2.f, py=(info.out_h-orig.height*gain)/2.f;
+  const float gain = info.ratio;
+  const float px = info.pad_w, py = info.pad_h;
   for (auto& b: boxes) {
     float x1=(b.x-px)/gain,y1=(b.y-py)/gain,x2=(b.x+b.width-px)/gain,y2=(b.y+b.height-py)/gain;
     x1=std::max(0.f,std::min(x1,(float)orig.width)); y1=std::max(0.f,std::min(y1,(float)orig.height));
@@ -29,11 +29,14 @@ void ScaleBoxes(const LetterboxInfo& info, const cv::Size& orig, std::vector<cv:
 static float IoU(const cv::Rect2f& a,const cv::Rect2f& b){ float i=(a&b).area(); float u=a.area()+b.area()-i; return u>0?i/u:0; }
 std::vector<Detection> NmsYoloV5(const float* pred,int num_pred,int num_attrs,float conf_thres,float iou_thres,int max_det,
   const std::vector<std::string>& names,const LetterboxInfo& lb,const cv::Size& orig) {
+  if (!pred || num_attrs < 6 || max_det <= 0) return {};
   const int nc=num_attrs-5; struct Cand{cv::Rect2f box; float conf; int cls;}; std::vector<Cand> cands;
   for (int i=0;i<num_pred;++i) {
     const float* r=pred+i*num_attrs; if (r[4]<conf_thres) continue;
+    if (!std::isfinite(r[0]) || !std::isfinite(r[1]) ||
+        !std::isfinite(r[2]) || !std::isfinite(r[3]) || r[2] <= 0 || r[3] <= 0) continue;
     int bc=0; float bs=r[5]; for(int c=1;c<nc;++c) if(r[5+c]>bs){bs=r[5+c];bc=c;}
-    float conf=r[4]*bs; if(conf<conf_thres) continue;
+    float conf=r[4]*bs; if(!(conf >= conf_thres && conf <= 1.0f)) continue;
     cands.push_back({cv::Rect2f(r[0]-r[2]*0.5f,r[1]-r[3]*0.5f,r[2],r[3]),conf,bc});
   }
   std::sort(cands.begin(),cands.end(),[](auto&a,auto&b){return a.conf>b.conf;});
@@ -47,6 +50,7 @@ std::vector<Detection> NmsYoloV5(const float* pred,int num_pred,int num_attrs,fl
     Detection d; d.cls_id=kept[i].cls; d.conf=kept[i].conf;
     d.cls=(d.cls_id>=0&&d.cls_id<(int)names.size())?names[d.cls_id]:std::to_string(d.cls_id);
     auto&b=boxes[i]; int x1=(int)std::round(b.x),y1=(int)std::round(b.y),x2=(int)std::round(b.x+b.width),y2=(int)std::round(b.y+b.height);
+    if (x2 <= x1 || y2 <= y1) continue;
     d.xywh=cv::Rect(x1,y1,x2-x1,y2-y1); out.push_back(d);
   }
   return out;

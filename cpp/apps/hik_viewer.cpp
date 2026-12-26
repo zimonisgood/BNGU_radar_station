@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
   while (true) {
     cv::Mat frame;
     if (!src->GetLatest(frame) || frame.empty()) {
+      if (src->Finished()) break;
       ++empty_rounds;
       if (empty_rounds == 50) {
         std::cerr << "[hik_viewer] still waiting for frames... "

@@ -1,5 +1,6 @@
 #include "radar/geo/calibration.hpp"
 #include <fstream>
+#include <limits>
 #include <vector>
 #include <opencv2/calib3d.hpp>
 #include <yaml-cpp/yaml.h>
@@ -9,11 +10,17 @@ bool ReadNpy(const std::string& path, cv::Mat& m0, cv::Mat& m1, std::string* err
   std::ifstream f(path, std::ios::binary);
   if (!f) { if (err) *err = "open npy fail"; return false; }
   char magic[6]; f.read(magic, 6);
-  if (std::string(magic, 6) != "\x93NUMPY") { if (err) *err = "not npy"; return false; }
+  if (!f || std::string(magic, 6) != "\x93NUMPY") { if (err) *err = "not npy"; return false; }
   uint8_t major=0, minor=0; f.read((char*)&major,1); f.read((char*)&minor,1);
   uint32_t hl=0;
   if (major==1) { uint16_t x=0; f.read((char*)&x,2); hl=x; } else f.read((char*)&hl,4);
+  if (!f || hl == 0 || hl > 65536) { if (err) *err = "bad npy header"; return false; }
   std::string header(hl,'\0'); f.read(&header[0], hl);
+  if (!f || header.find("'<f8'") == std::string::npos ||
+      header.find("'fortran_order': False") == std::string::npos) {
+    if (err) *err = "expected C-order float64 npy";
+    return false;
+  }
   if (header.find("(2, 3, 3)")==std::string::npos && header.find("(2,3,3)")==std::string::npos) {
     if (err) *err = "shape!=(2,3,3)"; return false;
   }
@@ -38,8 +45,7 @@ bool LoadCalibrationYaml(const std::string& path, Calibration& out, std::string*
   try {
     auto root = YAML::LoadFile(path);
     if (!root["M_ground"] || !root["M_height_r"]) { if (err) *err="missing keys"; return false; }
-    out.M_ground = Load3x3(root["M_ground"]);
-    out.M_height_r = Load3x3(root["M_height_r"]);
+    out = {Load3x3(root["M_ground"]), Load3x3(root["M_height_r"])};
     return true;
   } catch (const std::exception& e) { if (err) *err=e.what(); return false; }
 }
@@ -51,21 +57,20 @@ bool LoadCalibrationAuto(const std::string& yaml_path, const std::string& npy_pa
   return LoadCalibrationNpy(npy_path, out, err);
 }
 MapPoint MapCameraPoint(const cv::Point2f& camera_pt, const Calibration& calib, const cv::Mat& mask) {
-  MapPoint mp;
-  std::vector<cv::Point2f> src{camera_pt}, dst;
-  cv::perspectiveTransform(src, dst, calib.M_ground);
-  int x=std::max(0,(int)dst[0].x), y=std::max(0,(int)dst[0].y);
-  if (!mask.empty()) {
-    x=std::min(x,mask.cols-1); y=std::min(y,mask.rows-1);
-    auto c=mask.at<cv::Vec3b>(y,x);
-    if (!(c[0]==0 && c[1]==0 && c[2]==0)) {
-      cv::perspectiveTransform(src, dst, calib.M_height_r);
-      x=std::max(0,(int)dst[0].x); y=std::max(0,(int)dst[0].y);
-      x=std::min(x,mask.cols-1); y=std::min(y,mask.rows-1);
-      mp.used_height = true;
-    }
-  }
-  mp.x=x; mp.y=y; return mp;
+  auto project = [&](const cv::Mat& matrix, bool elevated) -> MapPoint {
+    if (matrix.empty()) return {};
+    const cv::Vec3d point = cv::Matx33d(matrix) * cv::Vec3d(camera_pt.x, camera_pt.y, 1);
+    if (!std::isfinite(point[2]) || std::abs(point[2]) < 1e-9) return {};
+    const double x = point[0] / point[2], y = point[1] / point[2];
+    const int width = mask.empty() ? std::numeric_limits<int>::max() : mask.cols;
+    const int height = mask.empty() ? std::numeric_limits<int>::max() : mask.rows;
+    if (!(x >= 0 && y >= 0 && x < width && y < height)) return {};
+    return {static_cast<int>(x), static_cast<int>(y), elevated, true};
+  };
+  const auto ground = project(calib.M_ground, false);
+  if (!ground.valid || mask.empty()) return ground;
+  if (mask.at<cv::Vec3b>(ground.y, ground.x) == cv::Vec3b{}) return ground;
+  return project(calib.M_height_r, true);
 }
 cv::Point2f ProjectToMapDisplay(const std::string& state, cv::Point2f xy, cv::Size map_size) {
   if (state=="R") return {(float)map_size.width - xy.y, xy.x};

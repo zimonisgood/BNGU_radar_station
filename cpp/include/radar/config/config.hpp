@@ -33,7 +33,7 @@ struct AppConfig {
   std::string car_names_yaml, armor_names_yaml;
   int bench_warmup = 10;
   int bench_measure = 100;
-  std::string bench_report_path = "cpp/tools/bench_report.md";
+  std::string bench_report_path = "outputs/bench/camera.md";
   std::string Resolve(const std::string& rel) const;
 };
 bool LoadConfig(const std::string& path, AppConfig& out, std::string* err = nullptr);

@@ -34,51 +34,49 @@ VideoSource::VideoSource(std::string path, bool loop, double speed)
 VideoSource::VideoSource(int camera_index) : camera_index_(camera_index) {}
 
 bool VideoSource::Start() {
+  if (worker_.joinable()) return false;
+  cv::VideoCapture capture;
+  if (camera_index_ >= 0) capture.open(camera_index_);
+  else capture.open(path_);
+  if (!capture.isOpened()) return false;
   running_ = true;
-  worker_ = std::thread([this] { Loop(); });
+  worker_ = std::thread([this, cap = capture]() mutable {
+    Loop(cap);
+    running_ = false;
+  });
   return true;
 }
 
 void VideoSource::Stop() {
   running_ = false;
   if (worker_.joinable()) worker_.join();
+  std::lock_guard<std::mutex> lock(mu_);
+  latest_.release();
 }
 
 bool VideoSource::GetLatest(cv::Mat& out_bgr) {
   std::lock_guard<std::mutex> lk(mu_);
   if (latest_.empty()) return false;
-  out_bgr = latest_.clone();
+  out_bgr = std::move(latest_);
   return true;
 }
 
-void VideoSource::Loop() {
-  cv::VideoCapture cap;
-  if (camera_index_ >= 0) {
-    cap.open(camera_index_);
-  } else {
-    cap.open(path_);
-  }
-  if (!cap.isOpened()) {
-    std::cerr << "VideoSource open fail\n";
-    running_ = false;
-    return;
-  }
+void VideoSource::Loop(cv::VideoCapture& cap) {
   const double fps = cap.get(cv::CAP_PROP_FPS);
   const int delay = fps > 1 ? static_cast<int>(1000.0 / (fps * speed_)) : 30;
   while (running_) {
     cv::Mat frame;
     if (!cap.read(frame) || frame.empty()) {
       if (loop_ && camera_index_ < 0) {
-        cap.set(cv::CAP_PROP_POS_FRAMES, 0);
-        continue;
-      }
-      if (camera_index_ >= 0) {
+        if (!cap.set(cv::CAP_PROP_POS_FRAMES, 0) || !cap.read(frame) || frame.empty()) break;
+      } else if (camera_index_ >= 0) {
         cap.release();
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         cap.open(camera_index_);
         continue;
+      } else {
+        break;
       }
-      break;
     }
     {
       std::lock_guard<std::mutex> lk(mu_);

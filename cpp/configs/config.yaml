@@ -6,7 +6,7 @@ global:
   show_ui: true
   map_size: [2800, 1500]
   test:
-    image_path: 'images/test_image.jpg'
+    image_path: 'resources/images/test_image.jpg'
     video_path: ''
     loop: false
     playback_speed: 1.0
@@ -33,25 +33,25 @@ detection:
 paths:
   project_root: '..'
   calibration:
-    red: 'arrays_test_red.npy'
-    blue: 'arrays_test_blue.npy'
+    red: 'resources/calibration/arrays_test_red.npy'
+    blue: 'resources/calibration/arrays_test_blue.npy'
     red_yaml: 'cpp/configs/calib_red.yaml'
     blue_yaml: 'cpp/configs/calib_blue.yaml'
   map_images:
-    red: 'images-2026/red.jpg'
-    blue: 'images-2026/blue.jpg'
-    mask: 'images-2026/map_mask26.jpg'
-    backup: 'images-2026/image_2026.jpg'
+    red: 'resources/images-2026/red.jpg'
+    blue: 'resources/images-2026/blue.jpg'
+    mask: 'resources/images-2026/map_mask26.jpg'
+    backup: 'resources/images-2026/image_2026.jpg'
   models:
     car_engine: 'models/car.engine'
     armor_engine: 'models/armor.engine'
     car_onnx: 'models/car_fp32.onnx'
     armor_onnx: 'models/armor_fp32.onnx'
   class_names:
-    car: 'yaml/car.yaml'
-    armor: 'yaml/armor.yaml'
+    car: 'resources/yaml/car.yaml'
+    armor: 'resources/yaml/armor.yaml'
 
 bench:
   warmup_frames: 2
   measure_frames: 5
-  report_path: 'cpp/tools/bench_report.md'
+  report_path: 'outputs/bench/camera.md'
