@@ -150,3 +150,9 @@ cpp/build/
 cpp/test_cam
 cpp/test_enum
 *.engine
+
+# 本地工作资料、采集数据及审查输出
+/outputs/
+/docs/midterm/
+/docs/lab/
+/docs/lab.md
