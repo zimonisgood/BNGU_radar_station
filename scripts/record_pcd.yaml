@@ -10,7 +10,7 @@
 topic: /livox/lidar
 
 # 每次录制前建议改成不同的目录，或先清空旧目录
-output_dir: pcd_recordings/empty_scene
+output_dir: outputs/pcd/empty_scene
 
 # frames=每帧一个 PCD（推荐做逐帧投票先验）
 # merged=最后合并成一个 PCD（适合快速查看）

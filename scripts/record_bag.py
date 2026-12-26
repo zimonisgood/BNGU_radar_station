@@ -6,7 +6,7 @@ record_bag.py — 录制 ROS 2 bag，录完后再用 bag_to_pcd.py 转成 PCD。
 推荐用法（wrapper 会自动 source ROS 和工作空间）:
   ./scripts/record_bag.sh
   ./scripts/record_bag.sh --config scripts/record_bag_robot.yaml
-  ./scripts/record_bag.sh --duration 10 -o bags/quick_test
+  ./scripts/record_bag.sh --duration 10 -o outputs/bags/quick_test
 
 配置文件:
   默认读取脚本同目录的 record_bag.yaml；
@@ -14,7 +14,7 @@ record_bag.py — 录制 ROS 2 bag，录完后再用 bag_to_pcd.py 转成 PCD。
   命令行参数优先级高于配置文件。
 
 录完之后:
-  ./scripts/bag_to_pcd.sh bags/empty_scene -o pcd_recordings/empty_scene_merged.pcd
+  ./scripts/bag_to_pcd.sh outputs/bags/empty_scene -o outputs/pcd/empty_scene_merged.pcd
 
 说明:
   - 本脚本调用 ROS 2 自带的 ros2 bag record；
@@ -79,7 +79,7 @@ def parse_args(argv=None):
         help="YAML 配置文件；默认读取脚本同目录的 record_bag.yaml")
     parser.add_argument("--topic", default="/livox/lidar",
                         help="要录制的 PointCloud2 话题")
-    parser.add_argument("-o", "--output-dir", default="bags/empty_scene",
+    parser.add_argument("-o", "--output-dir", default="outputs/bags/empty_scene",
                         help="bag 输出目录（必须不存在）")
     parser.add_argument("--duration", type=float, default=15.0,
                         help="录制时长（秒）；0=Ctrl+C 结束")
@@ -210,15 +210,18 @@ def main(argv=None):
 
     if proc.returncode not in (0, -signal.SIGINT, 130):
         print(f"ros2 bag record 退出码: {proc.returncode}", file=sys.stderr)
-
+        return proc.returncode
+    if not (output / "metadata.yaml").is_file():
+        print(f"bag 未正常收尾: {output}", file=sys.stderr)
+        return 1
     print(f"bag 已保存: {output.resolve()}")
     print(f"检查: ros2 bag info {output}")
     print(
         "转 PCD: "
         f"./scripts/bag_to_pcd.sh {output} "
-        f"-o pcd_recordings/{output.name}_merged.pcd"
+        f"-o outputs/pcd/{output.name}_merged.pcd"
     )
-    return 0 if proc.returncode in (0, -signal.SIGINT, 130) else proc.returncode
+    return 0
 
 
 if __name__ == "__main__":

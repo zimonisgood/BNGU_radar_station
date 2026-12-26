@@ -10,11 +10,11 @@ cluster_jsonl_check.py — 检查 cluster_recorder.py 录制的 JSONL 是否可�
 
 用法:
   /usr/bin/python3 scripts/cluster_jsonl_check.py \
-      --input cluster_recordings/robot_moving.jsonl
+      --input data/clusters/robot_moving.jsonl
 
   # 自定义机器人区域
   /usr/bin/python3 scripts/cluster_jsonl_check.py \
-      --input cluster_recordings/robot_moving.jsonl \
+      --input data/clusters/robot_moving.jsonl \
       --robot-x-min 1.8 --robot-x-max 3.3 \
       --robot-y-min -0.8 --robot-y-max 0.8 \
       --robot-z-min 0.3 --robot-z-max 0.9

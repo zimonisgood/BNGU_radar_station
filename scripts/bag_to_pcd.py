@@ -4,25 +4,25 @@
 bag_to_pcd.py — 读取 ROS 2 bag 里的 PointCloud2，把所有帧合并成一个 PCD。
 
 用法（推荐用 wrapper，自动 source ROS）:
-  ./scripts/bag_to_pcd.sh bags/empty_scene
-  ./scripts/bag_to_pcd.sh bags/empty_scene -o pcd_recordings/empty_scene.pcd
-  ./scripts/bag_to_pcd.sh bags/empty_scene --topic /livox/lidar --max-frames 150
+  ./scripts/bag_to_pcd.sh data/bags/empty_scene
+  ./scripts/bag_to_pcd.sh data/bags/empty_scene -o outputs/pcd/empty_scene.pcd
+  ./scripts/bag_to_pcd.sh data/bags/empty_scene --topic /livox/lidar --max-frames 150
 
   # 机器人数据建议导出逐帧 PCD（不要用 merged）
-  ./scripts/bag_to_pcd.sh bags/robot_moving --frames-dir pcd_recordings/robot_frames
+  ./scripts/bag_to_pcd.sh data/bags/robot_moving --frames-dir outputs/pcd/robot_frames
 
 直接调用 Python:
-  /usr/bin/python3 scripts/bag_to_pcd.py bags/empty_scene -o empty_scene.pcd
+  /usr/bin/python3 scripts/bag_to_pcd.py data/bags/empty_scene -o empty_scene.pcd
 
 说明:
   - 只处理 sensor_msgs/msg/PointCloud2；
   - 默认保存 x y z intensity，默认跳过 NaN；
   - --keep-extra 额外保存 tag/line；
   - --no-intensity 只保存 x y z；
-  - 默认输出 pcd_recordings/<bag名>_merged.pcd；
+  - 默认输出 outputs/pcd/<bag名>_merged.pcd；
   - --frames-dir 时每帧一个 PCD，并写 metadata.json；
     此时默认不再写 merged，除非同时指定 -o；
-  - 省略 bag 参数时，如果 bags/ 下只有一个候选，会自动使用它。
+  - 省略 bag 参数时，如果 data/bags/ 下只有一个候选，会自动使用它。
 """
 
 import argparse
@@ -50,12 +50,12 @@ def read_storage_id(bag_path: Path, fallback: str) -> str:
 
 
 def find_default_bag(script_dir: Path) -> Path:
-    """未指定 bag 时，在 workspace 的 bags/ 下找一个 bag。
+    """未指定 bag 时，在 workspace 的 data/bags/ 下找一个 bag。
 
     优先顺序: 只有一个候选 -> 直接用它；多个候选 -> 报错列出，让用户明确指定。
     """
     ws_dir = script_dir.parent
-    bags_dir = ws_dir / "bags"
+    bags_dir = ws_dir / "data/bags"
     candidates = []
     if bags_dir.is_dir():
         for child in sorted(bags_dir.iterdir()):
@@ -66,7 +66,7 @@ def find_default_bag(script_dir: Path) -> Path:
     if not candidates:
         raise SystemExit(
             f"未指定 bag，且在 {bags_dir} 下没有找到可用的 bag。\n"
-            "用法: ./scripts/bag_to_pcd.sh bags/<bag名>"
+            "用法: ./scripts/bag_to_pcd.sh data/bags/<bag名>"
         )
     if len(candidates) > 1:
         names = "\n".join(f"  {c}" for c in candidates)
@@ -82,9 +82,9 @@ def parse_args(argv=None):
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("bag", nargs="?", default=None,
-                        help="bag 目录，例如 bags/empty_scene")
+                        help="bag 目录，例如 data/bags/empty_scene")
     parser.add_argument("-o", "--output", default=None,
-                        help="merged PCD；默认 pcd_recordings/<bag名>_merged.pcd")
+                        help="merged PCD；默认 outputs/pcd/<bag名>_merged.pcd")
     parser.add_argument("--frames-dir", default=None,
                         help="逐帧导出目录；设置后默认不再写 merged（除非同时 -o）")
     parser.add_argument("--topic", default="/livox/lidar",
@@ -149,10 +149,16 @@ def main(argv=None):
     msg_type = get_message(topic_type)
     write_merged = args.output is not None or args.frames_dir is None
 
+    if write_merged:
+        output = (Path(args.output).expanduser() if args.output else
+                  Path("outputs/pcd") / f"{bag_path.name}_merged.pcd")
+        if output.exists():
+            print(f"输出已存在，请指定新文件: {output}", file=sys.stderr)
+            return 1
     frames_dir = None
     if args.frames_dir:
         frames_dir = Path(args.frames_dir).expanduser()
-        frames_dir.mkdir(parents=True, exist_ok=True)
+        frames_dir.mkdir(parents=True, exist_ok=False)
 
     chunks = []
     frame_entries = []
@@ -180,11 +186,9 @@ def main(argv=None):
         if fields is None:
             extra_names = names
             fields = build_fields(not args.no_intensity, extra_names)
-        elif names != extra_names:
-            print(
-                f"警告: 第 {frames + 1} 帧字段与首帧不一致，按首帧 schema 处理",
-                file=sys.stderr,
-            )
+        elif names != extra_names or msg.header.frame_id != frame_entries[0]["frame_id"]:
+            print("坐标系或字段与首帧不一致，停止转换", file=sys.stderr)
+            return 1
 
         arr = build_array(points, fields)
         stamp = msg.header.stamp
@@ -251,10 +255,6 @@ def main(argv=None):
 
     if write_merged:
         merged = np.concatenate(chunks)
-        if args.output:
-            output = Path(args.output).expanduser()
-        else:
-            output = Path("pcd_recordings") / f"{bag_path.name}_merged.pcd"
         output.parent.mkdir(parents=True, exist_ok=True)
         write_pcd(
             output,

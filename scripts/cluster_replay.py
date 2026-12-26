@@ -8,7 +8,7 @@ cluster_replay.py — 回放 cluster_recorder.py 录制的 JSONL。
   直接按 10 Hz 回放已有的 ClusterArray。
 
 用法:
-  ./scripts/cluster_replay.sh --input cluster_recordings/robot_moving.jsonl
+  ./scripts/cluster_replay.sh --input data/clusters/robot_moving.jsonl
   ./scripts/cluster_replay.sh --input /tmp/test.jsonl --rate 10
   ./scripts/cluster_replay.sh --input ... --loop
 """

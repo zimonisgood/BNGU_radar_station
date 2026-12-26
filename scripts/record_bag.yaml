@@ -5,13 +5,13 @@
 #   ./scripts/record_bag.sh --config scripts/record_bag_robot.yaml
 #
 # 录完之后:
-#   ./scripts/bag_to_pcd.sh bags/empty_scene \
-#       -o pcd_recordings/empty_scene_merged.pcd
+#   ./scripts/bag_to_pcd.sh outputs/bags/empty_scene \
+#       -o outputs/pcd/empty_scene_merged.pcd
 
 topic: /livox/lidar
 
 # 每次录制前改成不同目录；目录必须不存在
-output_dir: bags/empty_scene
+output_dir: outputs/bags/empty_scene
 
 # 15 秒约 150 帧，静态背景足够；0 表示 Ctrl+C 结束
 duration: 15.0

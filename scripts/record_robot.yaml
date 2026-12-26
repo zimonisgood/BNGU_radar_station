@@ -6,7 +6,7 @@
 # 每录一条轨迹，建议把 output_dir 改成 robot_moving_01、robot_moving_02...
 
 topic: /livox/lidar
-output_dir: pcd_recordings/robot_moving
+output_dir: outputs/pcd/robot_moving
 
 # frames 适合逐帧分析；要看整体点云可改 merged 或 both
 mode: merged

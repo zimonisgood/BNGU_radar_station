@@ -9,7 +9,7 @@ cluster_recorder.py — 把 /segment/cluster_array 按帧录成 JSONL。
   不用每次重跑 ICP。
 
 用法:
-  ./scripts/cluster_recorder.sh -o cluster_recordings/robot_moving.jsonl
+  ./scripts/cluster_recorder.sh -o outputs/clusters/robot_moving.jsonl
   ./scripts/cluster_recorder.sh -o /tmp/test.jsonl --max-frames 20
 """
 
@@ -28,7 +28,7 @@ from radar_interfaces.msg import ClusterArray
 
 def default_output():
     return (
-        "cluster_recordings/"
+        "outputs/clusters/"
         f"clusters_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jsonl"
     )
 
@@ -63,7 +63,7 @@ class ClusterRecorder(Node):
         self.args = args
         self.output = Path(args.output).expanduser()
         self.output.parent.mkdir(parents=True, exist_ok=True)
-        self.file = self.output.open("w", encoding="utf-8")
+        self.file = self.output.open("x", encoding="utf-8")
         self.frames = 0
         self.total_clusters = 0
         self.stop_requested = False
@@ -122,7 +122,7 @@ def parse_args(argv=None):
     parser.add_argument("--topic", default="/segment/cluster_array",
                         help="ClusterArray 话题")
     parser.add_argument("-o", "--output", default=None,
-                        help="输出 JSONL；默认 cluster_recordings/clusters_<时间>.jsonl")
+                        help="输出 JSONL；默认 outputs/clusters/clusters_<时间>.jsonl")
     parser.add_argument("--duration", type=float, default=0.0,
                         help="录制时长（秒）；0=Ctrl+C 结束")
     parser.add_argument("--max-frames", type=int, default=0,

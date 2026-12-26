@@ -7,7 +7,7 @@ record_pcd.py — 订阅 ROS 2 的 PointCloud2，按帧保存为 PCD，并可合
   本脚本是“实时话题直接写 PCD”，不经过 bag。
   如果你想“先录 bag，再转 PCD”，请使用:
       ./scripts/record_bag.sh
-      ./scripts/bag_to_pcd.sh bags/empty_scene -o pcd_recordings/empty_scene_merged.pcd
+      ./scripts/bag_to_pcd.sh data/bags/empty_scene -o outputs/pcd/empty_scene_merged.pcd
 
 推荐用法（wrapper 会自动 source ROS 和工作空间）:
   ./scripts/record_pcd.sh
@@ -52,7 +52,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import PointCloud2
-from sensor_msgs_py import point_cloud2 as pc2
+from cloud_fields import cloud_fields
 
 
 # ---------------------------------------------------------------------------
@@ -145,12 +145,6 @@ def extract_points(msg: PointCloud2, include_intensity: bool,
     points_dict 至少包含 x/y/z；include_intensity=True 时包含 intensity。
     """
     available = {f.name for f in msg.fields}
-    missing = [n for n in ("x", "y", "z") if n not in available]
-    if missing:
-        raise RuntimeError(
-            f"点云缺少字段 {missing}；实际字段: {sorted(available)}"
-        )
-
     names = ["x", "y", "z"]
     extra_names = []
     if include_intensity and "intensity" in available:
@@ -161,17 +155,13 @@ def extract_points(msg: PointCloud2, include_intensity: bool,
                 names.append(name)
                 extra_names.append(name)
 
-    # sensor_msgs_py 会处理字段偏移、point_step、endianness 和 NaN
-    data = pc2.read_points(
-        msg,
-        field_names=names,
-        skip_nans=not keep_nans,
-    )
-
-    points = {name: data[name] for name in names}
+    points = cloud_fields(msg, names)
+    if not keep_nans:
+        valid = np.logical_and.reduce([np.isfinite(points[k]) for k in names])
+        points = {k: values[valid] for k, values in points.items()}
     if include_intensity and "intensity" not in points:
         # 消息里没有 intensity 时补 0，保持 PCD 字段固定
-        points["intensity"] = np.zeros(len(data), dtype=np.float32)
+        points["intensity"] = np.zeros(len(points["x"]), dtype=np.float32)
     return points, extra_names
 
 
@@ -184,7 +174,7 @@ class PcdRecorder(Node):
         super().__init__(args.node_name)
         self.args = args
         self.output_dir = Path(args.output_dir).expanduser().resolve()
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.output_dir.mkdir(parents=True, exist_ok=False)
         self.frames_dir = self.output_dir / "frames"
         if args.mode in ("frames", "both"):
             self.frames_dir.mkdir(parents=True, exist_ok=True)
@@ -259,10 +249,9 @@ class PcdRecorder(Node):
         if self.extra_names is None:
             self.extra_names = extra_names
             self.schema_fields = build_fields(self.include_intensity, self.extra_names)
-        elif extra_names != self.extra_names:
-            self.get_logger().warn(
-                f"点云字段与首帧不一致，忽略本次额外字段: {extra_names}"
-            )
+        elif extra_names != self.extra_names or msg.header.frame_id != self.frames[0]["frame_id"]:
+            self.get_logger().error("点云坐标系或字段与首帧不一致，跳过本帧")
+            return
 
         fields = self.schema_fields
         arr = build_array(points, fields)
@@ -359,7 +348,7 @@ class PcdRecorder(Node):
 # ---------------------------------------------------------------------------
 
 def default_output_dir():
-    return f"pcd_recordings/{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    return f"outputs/pcd/{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
 
 DEFAULT_CONFIG_PATH = Path(__file__).with_name("record_pcd.yaml")
@@ -422,7 +411,7 @@ def parse_args(argv=None):
     parser.add_argument("--topic", default="/livox/lidar",
                         help="PointCloud2 话题")
     parser.add_argument("-o", "--output-dir", default=None,
-                        help="输出目录；默认 pcd_recordings/<时间戳>")
+                        help="输出目录；默认 outputs/pcd/<时间戳>")
     parser.add_argument("--mode", choices=["frames", "merged", "both"],
                         default="both",
                         help="frames=每帧一个 PCD；merged=最后合并一个；both=两者")

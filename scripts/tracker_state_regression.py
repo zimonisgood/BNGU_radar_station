@@ -19,7 +19,7 @@ ClusterArray 后逐帧调用 cluster_callback，因此验证的是 tracker_node.
   ./scripts/tracker_state_regression.sh --verbose
   ./scripts/tracker_state_regression.sh --sweep-2s
   ./scripts/tracker_state_regression.sh \
-      --input cluster_recordings/robot_moving.jsonl \
+      --input data/clusters/robot_moving.jsonl \
       --report /tmp/tracker_regression.json
 """
 
@@ -682,7 +682,7 @@ def load_params(path):
 
 def default_paths(script_path):
     repo = script_path.resolve().parent.parent
-    return (repo / "cluster_recordings" / "robot_moving.jsonl",
+    return (repo / "data/clusters" / "robot_moving.jsonl",
             repo / "src" / "tracking" / "config" / "tracker_params.yaml")
 
 
