@@ -27,6 +27,8 @@ import json
 import math
 import time
 from collections import Counter
+from dataclasses import dataclass, fields
+from itertools import count
 
 import numpy as np
 import rclpy
@@ -50,6 +52,70 @@ from radar_interfaces.msg import (
 )
 
 
+@dataclass(frozen=True)
+class TrackerParams:
+    """裸节点与离线回归共用默认值。各场景 YAML 只覆盖差异。"""
+
+    input_topic: str = "/segment/cluster_array"
+    tracks_topic: str = "/tracking/tracks"
+    target_topic: str = "/target/position"
+    expected_frame: str = ""
+    input_timeout: float = 0.6
+    max_measurement_age: float = 0.0
+    max_future_offset: float = 0.05
+    association_method: str = "greedy"
+    unmatched_cost: float = 1.0
+
+    gate_distance: float = 0.8  # 米
+    lost_gate_scale: float = 2.0
+    lost_gate_sigma: float = 2.0
+    lost_gate_max: float = 2.5
+    confirm_hits: int = 3
+    tentative_max_misses: int = 2
+    max_coast_frames: int = 10
+    lost_keep_time: float = 5.0  # 秒
+    max_tracks: int = 20
+
+    dynamic_enter_speed: float = 0.2  # m/s
+    dynamic_enter_distance: float = 0.15  # m
+    dynamic_confirm_frames: int = 2
+    static_enter_speed: float = 0.1
+    static_enter_time: float = 2.0
+    publish_stationary_targets: bool = False
+    process_noise: float = 0.5  # 加速度方差
+    measurement_noise: float = 0.02  # 最小测量方差
+
+    # 原始录制的活动区域（米），实机和仿真按场景覆盖。
+    target_roi_enabled: bool = True
+    target_x_min: float = 1.8
+    target_x_max: float = 3.3
+    target_y_min: float = -0.8
+    target_y_max: float = 0.8
+    target_z_min: float = 0.3
+    target_z_max: float = 0.9
+
+    @classmethod
+    def declare(cls, node):
+        return cls(**{f.name: node.declare_parameter(f.name, f.default).value
+                      for f in fields(cls)})
+
+    def __post_init__(self):
+        if self.confirm_hits < 1 or self.max_tracks < 1:
+            raise ValueError("confirm_hits and max_tracks must be positive")
+        if not (self.measurement_noise > 0 and self.process_noise >= 0):
+            raise ValueError("Invalid Kalman noise variance")
+        if self.association_method not in ("greedy", "hungarian"):
+            raise ValueError("association_method must be greedy or hungarian")
+        if not math.isfinite(self.unmatched_cost) or self.unmatched_cost <= 0.0:
+            raise ValueError("unmatched_cost must be positive and finite")
+
+    def in_target_roi(self, x, y, z):
+        return (not self.target_roi_enabled or
+                (self.target_x_min <= x <= self.target_x_max and
+                 self.target_y_min <= y <= self.target_y_max and
+                 self.target_z_min <= z <= self.target_z_max))
+
+
 class State:
     TENTATIVE = "TENTATIVE"
     STATIONARY = "STATIONARY"
@@ -67,11 +133,8 @@ def state_priority(state):
 
 
 class Track:
-    _next_id = 1
-
-    def __init__(self, cluster, stamp, params):
-        self.id = Track._next_id
-        Track._next_id += 1
+    def __init__(self, cluster, stamp, params, track_id):
+        self.id = track_id
 
         self.x = np.array([
             float(cluster.centroid.x),
@@ -81,7 +144,7 @@ class Track:
         ], dtype=float)
         self.P = np.diag([0.2, 0.2, 0.2, 0.5, 0.5, 0.5])
 
-        self.state = State.STATIONARY if params["confirm_hits"] == 1 else State.TENTATIVE
+        self.state = State.STATIONARY if params.confirm_hits == 1 else State.TENTATIVE
         self.last_confirmed_state = State.STATIONARY
         self.hits = 1
         self.misses = 0
@@ -114,7 +177,7 @@ class Track:
         F[1, 4] = dt
         F[2, 5] = dt
 
-        q = float(params["process_noise"])
+        q = params.process_noise
         Q = np.zeros((6, 6))
         for i in range(3):
             Q[i, i] = q * dt ** 4 / 4.0
@@ -141,7 +204,7 @@ class Track:
         ])
 
         cov = list(cluster.covariance)
-        min_noise = float(params["measurement_noise"])
+        min_noise = params.measurement_noise
         R = np.diag([
             max(float(cov[0]), min_noise),
             max(float(cov[4]), min_noise),
@@ -173,10 +236,10 @@ class Track:
         speed = float(np.linalg.norm(self.x[3:5]))
         offset = float(np.linalg.norm(z[:2] - self.stationary_xy))
         motion_now = (
-            speed >= float(params["dynamic_enter_speed"]) or
-            disp >= float(params["dynamic_enter_distance"])
+            speed >= params.dynamic_enter_speed or
+            disp >= params.dynamic_enter_distance
         )
-        left_stationary_area = offset >= float(params["dynamic_enter_distance"])
+        left_stationary_area = offset >= params.dynamic_enter_distance
 
         if motion_now:
             self.motion_hits += 1
@@ -188,7 +251,7 @@ class Track:
             self.state = self.last_confirmed_state
 
         if self.state == State.TENTATIVE:
-            if self.hits < int(params["confirm_hits"]):
+            if self.hits < params.confirm_hits:
                 return
             self.state = State.STATIONARY
             self.static_since = stamp
@@ -196,14 +259,14 @@ class Track:
                 self._to_dynamic()
         elif self.state == State.STATIONARY:
             # 扫描只覆盖车体的一部分。质心反复偏移时，速度估计也会短时偏高。
-            if left_stationary_area and self.motion_hits >= int(params["dynamic_confirm_frames"]):
+            if left_stationary_area and self.motion_hits >= params.dynamic_confirm_frames:
                 self._to_dynamic()
         elif self.state == State.DYNAMIC:
-            if motion_now or speed >= float(params["static_enter_speed"]):
+            if motion_now or speed >= params.static_enter_speed:
                 self.static_since = None
             elif self.static_since is None:
                 self.static_since = stamp
-            elif stamp - self.static_since >= float(params["static_enter_time"]):
+            elif stamp - self.static_since >= params.static_enter_time:
                 self.state = State.STATIONARY
                 self.stationary_xy = self.x[:2].copy()
                 self.motion_hits = 0
@@ -215,35 +278,35 @@ class Track:
         self.misses += 1
         self.motion_hits = 0
         if self.state == State.TENTATIVE:
-            if self.misses > int(params["tentative_max_misses"]):
+            if self.misses > params.tentative_max_misses:
                 self.deleted = True
         elif self.state in (State.DYNAMIC, State.STATIONARY, State.COASTING):
             self.state = State.COASTING
-            if self.misses > int(params["max_coast_frames"]):
+            if self.misses > params.max_coast_frames:
                 self.state = State.LOST
                 self.lost_since = stamp
         elif self.state == State.LOST:
             if (self.lost_since is not None and
-                    stamp - self.lost_since > float(params["lost_keep_time"])):
+                    stamp - self.lost_since > params.lost_keep_time):
                 self.deleted = True
 
     # ------------------------------------------------------------------
     def association_gate(self, params):
         """正常 track 用固定 gate；LOST 后用放大/协方差自适应 gate。"""
-        gate = float(params["gate_distance"])
+        gate = params.gate_distance
         if self.state != State.LOST:
             return gate
 
-        scaled = gate * float(params["lost_gate_scale"])
+        scaled = gate * params.lost_gate_scale
         sigma = 0.0
         try:
             eigvals = np.linalg.eigvalsh(self.P[:3, :3])
             sigma = math.sqrt(max(float(eigvals[-1]), 0.0))
         except np.linalg.LinAlgError:
             sigma = 0.0
-        covariance_gate = gate + float(params["lost_gate_sigma"]) * sigma
+        covariance_gate = gate + params.lost_gate_sigma * sigma
         gate = max(scaled, covariance_gate)
-        return min(gate, float(params["lost_gate_max"]))
+        return min(gate, params.lost_gate_max)
 
     # ------------------------------------------------------------------
     def publishable(self, params):
@@ -251,10 +314,14 @@ class Track:
             return True
         if self.state in (State.STATIONARY, State.COASTING):
             return (self.moved_before or
-                    bool(params["publish_stationary_targets"]))
+                    params.publish_stationary_targets)
         return False
 
     def confidence(self):
+        """经验分值。动态目标每次命中加 0.1，上限 1；预测每次漏检减 0.05，下限 0.1。
+
+        静止时，曾经运动的目标保留 0.5，其他静止候选与待确认目标同为 0.3。
+        """
         if self.state == State.TENTATIVE:
             return 0.3
         if self.state == State.DYNAMIC:
@@ -294,83 +361,12 @@ def make_twist(track):
 
 
 class TrackerNode(Node):
-    def __init__(self):
-        super().__init__("tracker_node")
-
-        self.p = {
-            "input_topic": self.declare_parameter(
-                "input_topic", "/segment/cluster_array").value,
-            "tracks_topic": self.declare_parameter(
-                "tracks_topic", "/tracking/tracks").value,
-            "target_topic": self.declare_parameter(
-                "target_topic", "/target/position").value,
-            "gate_distance": self.declare_parameter(
-                "gate_distance", 0.8).value,
-            "lost_gate_scale": self.declare_parameter(
-                "lost_gate_scale", 2.0).value,
-            "lost_gate_sigma": self.declare_parameter(
-                "lost_gate_sigma", 2.0).value,
-            "lost_gate_max": self.declare_parameter(
-                "lost_gate_max", 2.5).value,
-            "confirm_hits": self.declare_parameter(
-                "confirm_hits", 3).value,
-            "tentative_max_misses": self.declare_parameter(
-                "tentative_max_misses", 2).value,
-            "max_coast_frames": self.declare_parameter(
-                "max_coast_frames", 10).value,
-            "lost_keep_time": self.declare_parameter(
-                "lost_keep_time", 5.0).value,
-            "dynamic_enter_speed": self.declare_parameter(
-                "dynamic_enter_speed", 0.2).value,
-            "dynamic_enter_distance": self.declare_parameter(
-                "dynamic_enter_distance", 0.15).value,
-            "dynamic_confirm_frames": self.declare_parameter(
-                "dynamic_confirm_frames", 2).value,
-            "static_enter_speed": self.declare_parameter(
-                "static_enter_speed", 0.1).value,
-            "static_enter_time": self.declare_parameter(
-                "static_enter_time", 2.0).value,
-            "publish_stationary_targets": self.declare_parameter(
-                "publish_stationary_targets", False).value,
-            "process_noise": self.declare_parameter(
-                "process_noise", 0.5).value,
-            "measurement_noise": self.declare_parameter(
-                "measurement_noise", 0.02).value,
-            "max_tracks": self.declare_parameter(
-                "max_tracks", 20).value,
-            # 只把机器人活动区域内的簇送入 tracker。
-            # 阶段 0 实测机器人区域:
-            #   x 1.8..3.3, y -0.8..0.8, z 0.3..0.9 (livox_frame)
-            "target_roi_enabled": self.declare_parameter(
-                "target_roi_enabled", True).value,
-            "target_x_min": self.declare_parameter(
-                "target_x_min", 1.8).value,
-            "target_x_max": self.declare_parameter(
-                "target_x_max", 3.3).value,
-            "target_y_min": self.declare_parameter(
-                "target_y_min", -0.8).value,
-            "target_y_max": self.declare_parameter(
-                "target_y_max", 0.8).value,
-            "target_z_min": self.declare_parameter(
-                "target_z_min", 0.3).value,
-            "target_z_max": self.declare_parameter(
-                "target_z_max", 0.9).value,
-        }
-        self.expected_frame = self.declare_parameter("expected_frame", "").value
-        if self.p["confirm_hits"] < 1 or self.p["max_tracks"] < 1:
-            raise ValueError("confirm_hits and max_tracks must be positive")
-        if not (self.p["measurement_noise"] > 0 and self.p["process_noise"] >= 0):
-            raise ValueError("Invalid Kalman noise variance")
-        self.association_method = self.declare_parameter("association_method", "greedy").value
-        self.unmatched_cost = self.declare_parameter("unmatched_cost", 1.0).value
-        self.input_timeout = self.declare_parameter("input_timeout", 0.6).value
-        self.max_measurement_age = self.declare_parameter("max_measurement_age", 0.0).value
-        self.max_future_offset = self.declare_parameter("max_future_offset", 0.05).value
-        if self.association_method not in ("greedy", "hungarian"):
-            raise ValueError("association_method must be greedy or hungarian")
-        if not math.isfinite(self.unmatched_cost) or self.unmatched_cost <= 0.0:
-            raise ValueError("unmatched_cost must be positive and finite")
-        self.use_sim_time = self.get_parameter("use_sim_time").value
+    def __init__(self, *, parameter_overrides=None):
+        super().__init__("tracker_node", parameter_overrides=parameter_overrides)
+        self.params = TrackerParams.declare(self)
+        self.track_ids = count(1)
+        use_sim_time = self.get_parameter("use_sim_time").value
+        self.receive_clock = self.sim_time_seconds if use_sim_time else time.monotonic
         self.last_header = None
         self.last_receive = None
         self.input_lost = False
@@ -383,36 +379,36 @@ class TrackerNode(Node):
         qos.reliability = ReliabilityPolicy.RELIABLE
 
         self.tracks_pub = self.create_publisher(
-            TrackArray, self.p["tracks_topic"], qos)
+            TrackArray, self.params.tracks_topic, qos)
         self.target_pub = self.create_publisher(
-            TargetPosition, self.p["target_topic"], qos)
+            TargetPosition, self.params.target_topic, qos)
         self.diagnostics_pub = self.create_publisher(String, "/tracking/events", qos)
         self.jump_handle = self.get_clock().create_jump_callback(
             JumpThreshold(min_forward=None, min_backward=Duration(nanoseconds=-1),
                           on_clock_change=True),
             post_callback=self.on_clock_jump)
-        if self.input_timeout > 0:
-            watchdog_clock = (self.get_clock() if self.use_sim_time
+        if self.params.input_timeout > 0:
+            watchdog_clock = (self.get_clock() if use_sim_time
                               else Clock(clock_type=ClockType.STEADY_TIME))
             self.watchdog_timer = self.create_timer(
-                min(0.1, self.input_timeout / 2.0), self.watchdog, clock=watchdog_clock)
+                min(0.1, self.params.input_timeout / 2.0), self.watchdog, clock=watchdog_clock)
         self.sub = self.create_subscription(
-            ClusterArray, self.p["input_topic"], self.cluster_callback, qos)
+            ClusterArray, self.params.input_topic, self.cluster_callback, qos)
 
         self.get_logger().info(
             "tracker 已启动: 输入=%s tracks=%s target=%s" % (
-                self.p["input_topic"], self.p["tracks_topic"],
-                self.p["target_topic"]))
+                self.params.input_topic, self.params.tracks_topic,
+                self.params.target_topic))
         self.get_logger().info(
             "参数: gate=%.2fm confirm=%d coast=%d static=%.1fs "
             "publish_stationary=%s" % (
-                self.p["gate_distance"], self.p["confirm_hits"],
-                self.p["max_coast_frames"], self.p["static_enter_time"],
-                self.p["publish_stationary_targets"]))
+                self.params.gate_distance, self.params.confirm_hits,
+                self.params.max_coast_frames, self.params.static_enter_time,
+                self.params.publish_stationary_targets))
 
     # ------------------------------------------------------------------
     def cluster_callback(self, msg):
-        frame = self.expected_frame or (self.last_header.frame_id if self.last_header else None)
+        frame = self.params.expected_frame or (self.last_header.frame_id if self.last_header else None)
         if not msg.header.frame_id or (frame and msg.header.frame_id != frame):
             self.reject("FRAME_MISMATCH")
             return
@@ -421,9 +417,9 @@ class TrackerNode(Node):
                              stamp_ns <= self.last_input_stamp_ns):
             self.reject("INVALID_OR_NONINCREASING_STAMP")
             return
-        if self.max_measurement_age > 0:
+        if self.params.max_measurement_age > 0:
             age = (self.get_clock().now().nanoseconds - stamp_ns) * 1e-9
-            if age > self.max_measurement_age or age < -self.max_future_offset:
+            if age > self.params.max_measurement_age or age < -self.params.max_future_offset:
                 self.reject("STALE_OR_FUTURE_STAMP")
                 return
 
@@ -434,13 +430,13 @@ class TrackerNode(Node):
         self.last_input_stamp_ns = stamp_ns
         self.last_header = msg.header
         self.last_receive = self.receive_clock()
-        keep_time = float(self.p["lost_keep_time"])
+        keep_time = self.params.lost_keep_time
         self.tracks = [
             track for track in self.tracks
             if track.lost_since is None or stamp - track.lost_since <= keep_time
         ]
         for track in self.tracks:
-            track.predict(stamp, self.p)
+            track.predict(stamp, self.params)
 
         clusters = [
             cluster for cluster in msg.clusters
@@ -449,36 +445,23 @@ class TrackerNode(Node):
                 cluster.centroid.x, cluster.centroid.y, cluster.centroid.z,
                 cluster.dimensions.x, cluster.dimensions.y, cluster.dimensions.z,
                 cluster.covariance[0], cluster.covariance[4], cluster.covariance[8]))
+            and self.params.in_target_roi(cluster.centroid.x, cluster.centroid.y, cluster.centroid.z)
         ]
-        if self.p["target_roi_enabled"]:
-            clusters = [
-                c for c in clusters
-                if self.in_target_roi(
-                    c.centroid.x, c.centroid.y, c.centroid.z)
-            ]
 
         self.associate(clusters, stamp)
         self.tracks = [t for t in self.tracks if not t.deleted]
 
-        if len(self.tracks) > int(self.p["max_tracks"]):
+        if len(self.tracks) > self.params.max_tracks:
             self.tracks.sort(
                 key=lambda t: (state_priority(t.state), t.hits), reverse=True)
-            del self.tracks[int(self.p["max_tracks"]):]
+            del self.tracks[self.params.max_tracks:]
 
         self.publish(msg.header)
         self.log_state_changes()
         self.log_summary()
 
-    def in_target_roi(self, x, y, z):
-        p = self.p
-        return (p["target_x_min"] <= x <= p["target_x_max"] and
-                p["target_y_min"] <= y <= p["target_y_max"] and
-                p["target_z_min"] <= z <= p["target_z_max"])
-
-    def receive_clock(self):
-        if self.use_sim_time:
-            return self.get_clock().now().nanoseconds * 1e-9
-        return time.monotonic()
+    def sim_time_seconds(self):
+        return self.get_clock().now().nanoseconds * 1e-9
 
     def event(self, reason, track_id=None):
         msg = String()
@@ -510,7 +493,7 @@ class TrackerNode(Node):
     def watchdog(self):
         if self.input_lost or self.last_receive is None:
             return
-        if self.receive_clock() - self.last_receive <= self.input_timeout:
+        if self.receive_clock() - self.last_receive <= self.params.input_timeout:
             return
         self.input_lost = True
         self.tracks = [track for track in self.tracks if track.state != State.TENTATIVE]
@@ -524,38 +507,40 @@ class TrackerNode(Node):
     def associate(self, clusters, stamp):
         costs = np.full((len(self.tracks), len(clusters)), np.inf)
         for ti, track in enumerate(self.tracks):
-            gate = track.association_gate(self.p)
+            gate = track.association_gate(self.params)
             for ci, cluster in enumerate(clusters):
                 delta = np.array([cluster.centroid.x, cluster.centroid.y, cluster.centroid.z]) - track.x[:3]
                 distance = float(np.linalg.norm(delta))
                 if gate <= 0 or distance > gate:
                     continue
-                if self.association_method == "greedy":
+                if self.params.association_method == "greedy":
                     costs[ti, ci] = distance
                     continue
-                # Short-term vertical centroid changes are less informative than planar motion.
+                # 高度变化只取平面位移的 1/4 权重，归一化代价预留待确认轨迹的惩罚。
                 planar_cost = (delta[0] ** 2 + delta[1] ** 2 + 0.25 * delta[2] ** 2) / gate ** 2
-                costs[ti, ci] = 0.9 * planar_cost + (0.08 if track.state == State.TENTATIVE else 0.0)
+                tentative_penalty = 0.08 if track.state == State.TENTATIVE else 0.0
+                costs[ti, ci] = 0.9 * planar_cost + tentative_penalty
 
         # Greedy retains the original metric ordering and Euclidean gate.
-        unmatched = self.unmatched_cost if self.association_method == "hungarian" else np.finfo(float).max
-        pairs = assign(costs, self.association_method, unmatched)
+        unmatched = (self.params.unmatched_cost if self.params.association_method == "hungarian"
+                     else np.finfo(float).max)
+        pairs = assign(costs, self.params.association_method, unmatched)
         used_tracks = {ti for ti, _ in pairs}
         used_clusters = {ci for _, ci in pairs}
         for ti, ci in pairs:
             track = self.tracks[ti]
             recovering = track.state in (State.COASTING, State.LOST)
-            track.update(clusters[ci], stamp, self.p)
+            track.update(clusters[ci], stamp, self.params)
             if recovering:
                 self.event("REACQUIRED", track.id)
 
         for ti, track in enumerate(self.tracks):
             if ti not in used_tracks and not track.deleted:
-                track.miss(stamp, self.p)
+                track.miss(stamp, self.params)
 
         for ci, cluster in enumerate(clusters):
             if ci not in used_clusters:
-                track = Track(cluster, stamp, self.p)
+                track = Track(cluster, stamp, self.params, next(self.track_ids))
                 self.tracks.append(track)
                 self.get_logger().info(
                     "新 track %d: center=(%.2f, %.2f, %.2f) points=%d" % (
@@ -567,8 +552,8 @@ class TrackerNode(Node):
     # ------------------------------------------------------------------
     def select_primary(self):
         candidates = (
-            t for t in self.tracks if t.publishable(self.p)
-            and (not self.p["target_roi_enabled"] or self.in_target_roi(*t.x[:3]))
+            t for t in self.tracks if t.publishable(self.params)
+            and self.params.in_target_roi(*t.x[:3])
         )
         return max(candidates, default=None,
                    key=lambda t: (state_priority(t.state), t.confidence(), t.hits))

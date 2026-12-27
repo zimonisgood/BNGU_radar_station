@@ -18,6 +18,7 @@ ClusterArray 后逐帧调用 cluster_callback，因此验证的是 tracker_node.
   ./scripts/tracker_state_regression.sh
   ./scripts/tracker_state_regression.sh --verbose
   ./scripts/tracker_state_regression.sh --sweep-2s
+  ./scripts/tracker_state_regression.sh --motion-range 31 100 --stop-local 24 --pause-frames 42
   ./scripts/tracker_state_regression.sh \
       --input data/clusters/robot_moving.jsonl \
       --report /tmp/tracker_regression.json
@@ -30,6 +31,7 @@ import json
 import math
 import statistics
 import sys
+from dataclasses import asdict, fields
 from pathlib import Path
 
 # PyYAML 随 ROS 2 安装
@@ -37,10 +39,14 @@ import yaml
 
 import rclpy
 from rclpy.logging import LoggingSeverity, set_logger_level
+from rclpy.parameter import Parameter
 from radar_interfaces.msg import Cluster, ClusterArray
-from tracking.tracker_node import State, Track, TrackerNode
+from tracking.tracker_node import State, TrackerNode, TrackerParams
 
-FRAME_PERIOD_NS = 100_000_000  # JSONL 为 10 Hz
+FRAME_RATE = 10  # 录制数据和合成场景都按 10 Hz 处理
+FRAME_PERIOD_NS = 1_000_000_000 // FRAME_RATE
+SHORT_OCCLUSION = FRAME_RATE // 2
+LONG_OCCLUSION = 2 * FRAME_RATE
 
 
 # ----------------------------------------------------------------------
@@ -56,17 +62,8 @@ def load_records(path):
     return records
 
 
-def roi_contains(cluster, params):
-    if not params.get("target_roi_enabled", True):
-        return True
-    x, y, z = cluster["centroid"]
-    return (params["target_x_min"] <= x <= params["target_x_max"] and
-            params["target_y_min"] <= y <= params["target_y_max"] and
-            params["target_z_min"] <= z <= params["target_z_max"])
-
-
 def roi_clusters(record, params):
-    return [c for c in record.get("clusters", []) if roi_contains(c, params)]
+    return [c for c in record.get("clusters", []) if params.in_target_roi(*c["centroid"])]
 
 
 def primary_roi_cluster(record, params):
@@ -88,7 +85,7 @@ def make_record(template, clusters):
 def freeze_roi(record, frozen_cluster, params):
     """把帧内 ROI 簇替换成 frozen_cluster（保留 ROI 外的杂波）。"""
     kept = [c for c in record.get("clusters", [])
-            if not roi_contains(c, params)]
+            if not params.in_target_roi(*c["centroid"])]
     kept.append(copy.deepcopy(frozen_cluster))
     return make_record(record, kept)
 
@@ -98,7 +95,7 @@ def drop_roi(record, params):
     return make_record(
         record,
         [c for c in record.get("clusters", [])
-         if not roi_contains(c, params)])
+         if not params.in_target_roi(*c["centroid"])])
 
 
 def restamp(records, start_ns):
@@ -147,45 +144,56 @@ def build_occlusion_records(base, params, drop_local, drop_frames, start_ns):
     return scenario_records
 
 
-def build_scenarios(records, params):
+def build_scenarios(records, params, args):
     """返回 [(name, description, records, meta), ...]。"""
     scenarios = []
     t0_ns = (records[0]["stamp"]["sec"] * 1_000_000_000 +
              records[0]["stamp"]["nanosec"])
 
-    # 0) 原始 JSONL 全帧：锚定固定基线（1 track / 无 ID 切换 / 185/192 有效）。
+    # 0) 全帧回放，检查固定基线。
     scenarios.append((
         "baseline_jsonl",
         "原始 JSONL 全帧基线（%d 帧）" % len(records),
         copy.deepcopy(records),
-        {},
+        {"min_valid": args.min_valid, "expected_coast": args.expected_coast},
     ))
 
-    # 统一使用无自然漏检的运动段 frames 30..100。
-    base_start, base_end = 30, 101
-    base = copy.deepcopy(records[base_start:base_end])
+    # 所有区间左闭右开，停车和遮挡位置从运动段首帧算起。
+    for start, end in (args.motion_range, args.start_range):
+        if not 0 <= start < end <= len(records):
+            raise ValueError(f"帧区间 [{start}, {end}) 超出录制范围 [0, {len(records)})")
+    if args.static_frames <= 0 or args.pause_frames <= 0:
+        raise ValueError("冻结及停车帧数必须为正数")
+    base = records[slice(*args.motion_range)]
+    if not 0 <= args.stop_local < len(base) - 1:
+        raise ValueError("停车帧必须位于运动段内，且停车后至少保留一帧")
+    if not 0 < args.drop_local < len(base) - LONG_OCCLUSION:
+        raise ValueError("运动段不足以容纳遮挡窗口及前后观测帧")
     if any(primary_roi_cluster(r, params) is None for r in base):
         raise RuntimeError("基准运动段中存在没有 ROI 目标的帧，无法构造场景")
 
-    # 1) 静止起步：30 帧冻结 + 真实运动段（frames 0..60）。
-    static_frames = 30
-    frozen = copy.deepcopy(primary_roi_cluster(records[0], params))
+    # 1) 静止起步。
+    static_frames = args.static_frames
+    start, end = args.start_range
+    frozen = primary_roi_cluster(records[start], params)
+    if frozen is None:
+        raise ValueError("静止起步区间首帧没有 ROI 目标")
     static_records = [
-        make_record(records[0], [frozen]) for _ in range(static_frames)
+        make_record(records[start], [frozen]) for _ in range(static_frames)
     ]
-    moving_records = copy.deepcopy(records[0:61])
+    moving_records = copy.deepcopy(records[start:end])
     scenario_records = static_records + moving_records
     restamp(scenario_records, t0_ns)
     scenarios.append((
         "stationary_start",
-        "静止起步: %d 帧冻结 + JSONL frames 0..60" % static_frames,
+        f"静止起步: {static_frames} 帧冻结 + JSONL frames {start}..{end - 1}",
         scenario_records,
         {"motion_start": static_frames, "static_frames": static_frames},
     ))
 
     # 2) 走停走：运动段中间原地冻结 pause_frames 帧，再继续原始运动。
-    stop_local = 25          # base 内第 25 帧（原始 frame 55）
-    pause_frames = 40        # 4.0 s
+    stop_local = args.stop_local
+    pause_frames = args.pause_frames
     pause_first = stop_local + 1
     resume_idx = pause_first + pause_frames
     frozen = copy.deepcopy(primary_roi_cluster(base[stop_local], params))
@@ -199,47 +207,44 @@ def build_scenarios(records, params):
     scenarios.append((
         "walk_stop_walk",
         "走停走: 运动 %d 帧后原地停 %.1f s 再运动" % (
-            pause_first, pause_frames / 10.0),
+            pause_first, pause_frames / FRAME_RATE),
         scenario_records,
         {"pause_first": pause_first, "pause_end": resume_idx,
-         "resume_idx": resume_idx, "pause_frames": pause_frames},
+         "resume_idx": resume_idx, "pause_frames": pause_frames,
+         "static_enter_time": params.static_enter_time},
     ))
 
     # 3/4) 遮挡：运动段中间丢弃 ROI 簇。
-    drop_local = 25
-    for name, drop_frames in (("occlusion_0p5s", 5),
-                              ("occlusion_2s", 20)):
-        drop_start = drop_local
+    for name, drop_frames in (("occlusion_0p5s", SHORT_OCCLUSION),
+                              ("occlusion_2s", LONG_OCCLUSION)):
+        drop_start = args.drop_local
         drop_end = drop_start + drop_frames
         scenario_records = build_occlusion_records(
             base, params, drop_start, drop_frames, t0_ns)
         scenarios.append((
             name,
             "遮挡 %.1f s: 丢弃 JSONL base frames %d..%d 的 ROI 簇" % (
-                drop_frames / 10.0, drop_start, drop_end - 1),
+                drop_frames / FRAME_RATE, drop_start, drop_end - 1),
             scenario_records,
             {"drop_start": drop_start, "drop_end": drop_end,
              "drop_frames": drop_frames,
-             "lost_gate": (
-                float(params["gate_distance"]) *
-                float(params.get("lost_gate_scale", 1.5)))},
+             "max_coast_frames": params.max_coast_frames,
+             "lost_gate": params.gate_distance * params.lost_gate_scale},
         ))
     return scenarios
 
 
-def occlusion_2s_sweep(records, params, step=5):
+def occlusion_2s_sweep(records, params, motion_range, step=5):
     """在运动段内滑动 2 s 遮挡窗口，统计 re-ID 成功率。"""
     t0_ns = (records[0]["stamp"]["sec"] * 1_000_000_000 +
              records[0]["stamp"]["nanosec"])
-    base = copy.deepcopy(records[30:101])
-    if len(base) < 30:
-        return []
+    base = records[slice(*motion_range)]
     results = []
     # 保证遮挡结束后至少留 5 帧用于观察 re-ID。
-    for drop_local in range(step, len(base) - 25, step):
-        drop_end = drop_local + 20
+    for drop_local in range(step, len(base) - LONG_OCCLUSION - 5, step):
+        drop_end = drop_local + LONG_OCCLUSION
         scenario_records = build_occlusion_records(
-            base, params, drop_local, 20, t0_ns)
+            base, params, drop_local, LONG_OCCLUSION, t0_ns)
         trace = run_scenario(scenario_records, params)
 
         prediction = track_by_id(trace[drop_end - 1], 1)
@@ -271,13 +276,10 @@ def occlusion_2s_sweep(records, params, step=5):
 # 驱动真实 TrackerNode
 # ----------------------------------------------------------------------
 def run_scenario(records, params):
-    Track._next_id = 1
     # 在创建节点前压低日志级别，避免每个场景重复打印启动/新 track 日志。
     set_logger_level("tracker_node", LoggingSeverity.ERROR)
-    node = TrackerNode()
-    for key, value in params.items():
-        if key in node.p:
-            node.p[key] = value
+    overrides = [Parameter(name, value=value) for name, value in asdict(params).items()]
+    node = TrackerNode(parameter_overrides=overrides)
 
     captured = {"tracks": None, "target": None}
     orig_tracks = node.tracks_pub.publish
@@ -449,8 +451,8 @@ def verify_baseline(result, trace, events, meta):
 
     valid_rows = [row for row in trace if row["target"]["valid"]]
     valid_count = len(valid_rows)
-    result.check(valid_count >= 185,
-                 "主目标有效率不低于固定基线 185/192",
+    result.check(valid_count >= meta["min_valid"],
+                 f"主目标有效帧数不低于 {meta['min_valid']}",
                  "valid=%d/%d (%.2f%%)" % (
                      valid_count, len(trace),
                      100.0 * valid_count / len(trace)))
@@ -465,8 +467,8 @@ def verify_baseline(result, trace, events, meta):
 
     coast_frames = [row["frame"] for row in trace
                     if track_status(row, 1) == State.COASTING]
-    result.check(coast_frames == [107, 169],
-                 "自然漏检帧产生 2 帧 COASTING",
+    result.check(coast_frames == meta["expected_coast"],
+                 f"自然漏检帧应为 {meta['expected_coast']}",
                  "frames=%s" % coast_frames)
 
     lost_frames = [row["frame"] for row in trace
@@ -545,8 +547,8 @@ def verify_walk_stop_walk(result, trace, events, meta):
                      stationary, pause_first, pause_end))
     if stationary is not None:
         elapsed = (stationary["frame"] - pause_first) * 0.1
-        result.check(elapsed >= 2.0,
-                     "STATIONARY 不早于 static_enter_time=2.0 s",
+        result.check(elapsed >= meta["static_enter_time"],
+                     f"STATIONARY 不早于 static_enter_time={meta['static_enter_time']} s",
                      "elapsed=%.1f s" % elapsed)
         result.info("停车到 STATIONARY 延迟", "%.1f s" % elapsed)
 
@@ -617,10 +619,10 @@ def verify_occlusion_long(result, trace, events, meta):
                      before["target"]["status"], before["target"]["valid"]))
 
     lost = find_event(events, id=1, to=State.LOST)
-    expected_lost_frame = drop_start + 10  # max_coast_frames=10
+    expected_lost_frame = drop_start + meta["max_coast_frames"]
     result.check(lost is not None and
                  lost["frame"] == expected_lost_frame,
-                 "COASTING 10 帧后进入 LOST",
+                 f"COASTING {meta['max_coast_frames']} 帧后进入 LOST",
                  "event=%s expected_frame=%d" % (lost, expected_lost_frame))
 
     # COASTING 期间仍有效；track 进入 LOST 后主目标应失效。
@@ -640,7 +642,7 @@ def verify_occlusion_long(result, trace, events, meta):
                  "LOST track 1 在 2 s 遮挡后仍保留",
                  "final status=%s" % track_status(trace[-1], 1))
 
-    # 重新出现时，LOST 关联门限为 gate_distance * 1.5。
+    # 仅记录缩放门限，实际关联还会根据协方差调整。
     last_prediction = track_by_id(trace[drop_end - 1], 1)
     measurement = trace[drop_end]["measurement"]
     if last_prediction is not None and measurement is not None:
@@ -676,8 +678,9 @@ def verify_occlusion_long(result, trace, events, meta):
 def load_params(path):
     with path.open("r", encoding="utf-8") as f:
         config = yaml.safe_load(f) or {}
-    return (config.get("tracker_node", {})
-            .get("ros__parameters", {}))
+    overrides = config.get("tracker_node", {}).get("ros__parameters", {})
+    return TrackerParams(**{f.name: overrides[f.name] for f in fields(TrackerParams)
+                            if f.name in overrides})
 
 
 def default_paths(script_path):
@@ -707,6 +710,18 @@ def parse_args(argv=None):
                         help="逐帧打印状态")
     parser.add_argument("--sweep-2s", action="store_true",
                         help="额外扫描 2 s 遮挡窗口，统计 re-ID 成功率")
+    windows = parser.add_argument_group("录制帧号从 0 开始，区间不包含 END")
+    windows.add_argument("--motion-range", nargs=2, type=int, default=[30, 101],
+                         metavar=("START", "END"), help="走停走、遮挡和扫描共用的运动段")
+    windows.add_argument("--start-range", nargs=2, type=int, default=[0, 61],
+                         metavar=("START", "END"), help="静止起步的运动段")
+    windows.add_argument("--static-frames", type=int, default=30, help="起步前冻结帧数")
+    windows.add_argument("--stop-local", type=int, default=25, help="运动段内停车帧号")
+    windows.add_argument("--pause-frames", type=int, default=40, help="停车持续帧数")
+    windows.add_argument("--drop-local", type=int, default=25, help="运动段内遮挡起始帧号")
+    windows.add_argument("--min-valid", type=int, default=185, help="全帧基线最少有效帧数")
+    windows.add_argument("--expected-coast", nargs="*", type=int, default=[107, 169],
+                         help="全帧基线的自然漏检帧号，留空表示无漏检")
     return parser.parse_args(argv)
 
 
@@ -725,9 +740,12 @@ def main(argv=None):
     if not records:
         print("JSONL 没有帧: %s" % input_path, file=sys.stderr)
         return 1
-    params = load_params(params_path)
-
-    scenarios = build_scenarios(records, params)
+    try:
+        params = load_params(params_path)
+        scenarios = build_scenarios(records, params, args)
+    except (ValueError, RuntimeError) as exc:
+        print(f"回归场景配置错误: {exc}", file=sys.stderr)
+        return 1
     if args.scenario:
         wanted = set(args.scenario)
         scenarios = [s for s in scenarios if s[0] in wanted]
@@ -804,7 +822,7 @@ def main(argv=None):
 
         if args.sweep_2s:
             print("\n=== 2 s 遮挡窗口扫描 ===")
-            sweep_results = occlusion_2s_sweep(records, params)
+            sweep_results = occlusion_2s_sweep(records, params, args.motion_range)
             print("  drop_local  error(m)  reid_id  delay(s)")
             for row in sweep_results:
                 print("  %10d  %8.2f  %7d  %7.1f" % (

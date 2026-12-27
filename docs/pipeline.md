@@ -51,3 +51,19 @@ ICP 正常用例要求每帧有位姿和点云，平移误差不超过 2 cm、�
 ```
 
 已有同名输出时换新路径。JSONL 回放适合配合 `ros2 launch tracking tracker_debug.launch.py`，单独运行时保留历史帧名。用当前时间回放可避免旧数据触发过期检查。需要查看裁判槽位时单独运行 `ros2 run referee_bridge referee_bridge --ros-args -p use_sim_time:=true`，订阅 `/referee/dry_run`。该示例适用于仿真 field 帧。
+
+## 跟踪参数与回归窗口
+
+跟踪参数默认值集中在 `src/tracking/tracking/tracker_node.py` 的 `TrackerParams`。只在对应场景 YAML 的 `tracker_node.ros__parameters` 下写需要覆盖的值。离线回归也读取这些默认值，支持用 `--params` 指定覆盖文件。
+
+在仓库根目录执行过 `./scripts/verify.sh` 后，可以用下列命令移动回归窗口。所有操作都在内存中派生场景，原始录制保持不变。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source build/verify/install/local_setup.bash
+./scripts/tracker_state_regression.sh --motion-range 31 100 --stop-local 24 --pause-frames 42
+```
+
+帧号从 0 开始，区间包含起点、不含终点。上例选取第 31 至 99 帧，在运动段内索引 24 的位置停车 42 帧。用 `--start-range` 和 `--static-frames` 调整起步，用 `--drop-local` 调整遮挡起点。完整选项见 `--help`。
+
+跟踪和融合的指派测试共用 `tests/fixtures/assignment.csv`。C++ 优先最大化合法匹配数量，Python 为未匹配轨迹计入固定代价。最后一组用例保留了两种策略产生不同结果的情形。
