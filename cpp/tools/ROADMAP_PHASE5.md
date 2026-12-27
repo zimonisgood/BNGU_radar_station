@@ -1,13 +1,13 @@
-# Phase 5+ Roadmap (post-MVP)
+# 相机模块与系统集成现状
 
-MVP is done: camera capture + dual YOLO + perspective mapping + bench.
+早期计划把跟踪和串口都放进独立视觉程序。现在独立程序用于相机调试，ROS 2 各包负责系统集成。运行步骤见[项目首页](../../README.md)，接口见[数据流说明](../../docs/pipeline.md)。
 
-Next, in order:
+| 功能 | 当前实现与边界 |
+|---|---|
+| 取流与识别 | `cpp` 的 radar_core 提供图像、视频和相机输入、车体与装甲两级识别。OpenCV DNN 和 TensorRT 可选。 |
+| 定位 | `src/camera` 使用带时间戳的内参与 TF 做地面投影。直连相机支持单应变换。PnP 工具保留用于评估。 |
+| 跟踪与融合 | `src/tracking` 维护轨迹和遮挡状态，`src/fusion` 把相机身份关联到轨迹，`src/arbiter` 选源。 |
+| 录制与回放 | `scripts` 提供录包、点云、聚类和五场景跟踪回归。 |
+| 裁判接口 | `src/referee_bridge` 提供预演输出。实机串口发包和比赛决策仍需独立验收。 |
 
-1. **Filters** — port sliding-window and hybrid gated Kalman from Python `main.py`
-2. **Blind-zone prediction** — fixed points + mask landing checks
-3. **Referee serial** — CRC + packets from `RM_serial_py` (incl. 0x0305 coords)
-4. **Double vulnerability** — distance + motion-trend decision
-5. **Recording** — frame dump; optional Qt calibration tool (Python calib remains OK)
-
-Keep Python `calibration.py` for producing `.npy` / YAML until a Qt port exists.
+改动前先确认涉及的输入模式。改动后在仓库根目录运行 `./scripts/verify.sh`。相机和融合改动另跑 Gazebo 双车检查。更换实机机位时重新标定，仿真通过不能替代现场验证。

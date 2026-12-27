@@ -19,7 +19,7 @@ cmake --build build -j2
 ## 接入设备
 
 - CMake 默认查找海康 MVS（`/opt/MVS` 或 `MVS_ROOT`）。先用 `./build/hik_viewer configs/config.yaml hik` 检查取流，关闭预览后再启动识别。USB 相机使用 `video` 模式。
-- OpenCV DNN 使用仓库中的 FP32 ONNX。TensorRT 需要 CUDA、TensorRT 开发库和匹配本机的引擎。配置时添加 `-DRADAR_WITH_TENSORRT=ON`，运行配置中设置 `global.infer_backend: tensorrt`。显式启用而依赖缺失时构建会失败。
+- OpenCV DNN 使用 FP32 ONNX，在仓库根目录执行 `python3 scripts/restore_assets.py models` 恢复权重。TensorRT 需要 CUDA、TensorRT 开发库和匹配本机的引擎。配置时添加 `-DRADAR_WITH_TENSORRT=ON`，运行配置中设置 `global.infer_backend: tensorrt`。显式启用而依赖缺失时构建会失败。
 - 直连模式使用红蓝方各自的地面和高台单应矩阵。优先加载 `configs/calib_*.yaml`，失败后尝试 `resources/calibration` 中的 NPY。更换机位后需重新标定。可用 `python3 tools/export_calib_to_yaml.py ../resources/calibration/arrays_test_blue.npy -o /tmp/calib_blue.yaml` 导出并核对矩阵。
 
 ## ROS 图像输入
