@@ -124,3 +124,15 @@
 | `rosdep install …` | 新电脑缺少软件包时，安装项目需要的依赖。日常启动不用执行。 |
 
 前四项已由 `radar.sh` 处理。以上命令按本机目录编写，仿真还需要已有的 `~/Documents/gazebo_ws`。需要查看话题、坐标系和参数时，再读[数据流与调试](docs/pipeline.md)。
+
+## 新克隆的仓库如何取回模型和录制？
+
+本机已有文件可以跳过。新电脑请完整克隆，在仓库根目录执行下列命令。浅克隆先执行 `git fetch --unshallow`。
+
+```bash
+python3 scripts/restore_assets.py all
+```
+
+脚本从 Git 历史快照 `3340611` 取回资产，逐个核对内容，只补缺失文件。若本地文件有改动，脚本会停止并保留原件。无需 Git LFS。大文件已移出当前版本，旧提交仍占用克隆空间。
+
+只运行 Gazebo 时把 `all` 换成 `models`，恢复 ONNX 和 PT 权重。录包回放需要分别恢复 `bags` 和 `pcd`。单独使用 `engines` 可取回原 TensorRT 引擎，跨 GPU 或 TensorRT 版本时可能需要重新生成。以后新增的录制和模型请单独备份，历史快照不包含新文件。
