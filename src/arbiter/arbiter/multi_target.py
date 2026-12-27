@@ -131,7 +131,12 @@ class MultiTarget:
         if self.radar and -self.future <= self.age(now, self.radar.header) <= self.radar_age:
             counts = Counter(item.id for item in self.radar.tracks)
             for track in self.radar.tracks:
-                if track.id in selected or counts[track.id] != 1:
+                if counts[track.id] != 1:
+                    continue
+                # A camera match establishes identity at exposure time. Do not
+                # freeze the position while newer scans of that track arrive.
+                fused = selected.get(track.id)
+                if fused and stamp_ns(track.header) <= stamp_ns(fused.target.header):
                     continue
                 target = TargetPosition(
                     header=track.header, track_id=track.id, pose=track.pose, twist=track.twist,

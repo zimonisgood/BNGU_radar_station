@@ -96,8 +96,13 @@ class CameraRosNode : public rclcpp::Node {
         tf_buffer_(std::make_shared<tf2_ros::Buffer>(this->get_clock())),
         tf_listener_(std::make_shared<tf2_ros::TransformListener>(*tf_buffer_)) {
     if (options_.ros_image()) {
+      // The simulation publishes reliable, fragmented full-resolution images.
+      // Keep only the newest frame, including when inference falls behind.
+      auto image_qos = rclcpp::QoS(rclcpp::KeepLast(1));
+      if (!declare_parameter<bool>("reliable_image", false))
+        image_qos.best_effort();
       image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-          options_.image_topic, rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(),
+          options_.image_topic, image_qos,
           std::bind(&CameraRosNode::receive_image, this, std::placeholders::_1));
       camera_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
           options_.camera_info_topic, rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(),

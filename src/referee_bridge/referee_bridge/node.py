@@ -10,6 +10,7 @@ import serial
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from radar_interfaces.msg import ResolvedTargetArray
+from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
@@ -20,7 +21,9 @@ def age(now, stamp):
     return (now - stamp.sec * 1_000_000_000 - stamp.nanosec) * 1e-9
 
 
-def validate_slots(message, now, frame, max_age, bounds):
+def validate_slots(message, now, frame, max_age, bounds, identity_timeout=None):
+    if identity_timeout is None:
+        identity_timeout = max_age
     if message is None or not 0 <= age(now, message.header.stamp) <= max_age:
         return {}, {"array_unavailable": 1}
     if message.header.frame_id != frame:
@@ -43,7 +46,7 @@ def validate_slots(message, now, frame, max_age, bounds):
             rejected["invalid_confidence"] += 1
         elif (not target.valid or not target.track_id or target.header.frame_id != frame
               or not 0 <= age(now, target.header.stamp) <= max_age
-              or not 0 <= age(now, item.identity_stamp) <= max_age):
+              or not 0 <= age(now, item.identity_stamp) <= identity_timeout):
             rejected["invalid_or_stale_target"] += 1
         elif (not math.isfinite(point.x) or not math.isfinite(point.y)
               or (bounds and not (bounds[0] <= point.x <= bounds[1]
@@ -75,6 +78,9 @@ class RefereeBridge(Node):
         self.error = ""
         self.frame = self.declare_parameter("expected_frame", "field").value
         self.max_age = self.declare_parameter("max_age", 0.6).value
+        self.identity_timeout = self.declare_parameter("identity_timeout", 1.0).value
+        if not math.isfinite(self.identity_timeout) or self.identity_timeout <= 0:
+            raise ValueError("identity_timeout must be positive and finite")
         limits = self.declare_parameter("bounds", [0.0, 0.0, 0.0, 0.0]).value
         if not math.isfinite(self.max_age) or self.max_age <= 0:
             raise ValueError("max_age must be positive and finite")
@@ -88,7 +94,10 @@ class RefereeBridge(Node):
         topic = "/referee/dry_run" if self.dry_run else "/referee/status"
         self.pub = self.create_publisher(DiagnosticArray, topic, 10)
         self.create_subscription(ResolvedTargetArray, "/target/selected_array", self.receive, 10)
-        self.create_timer(0.2 if self.dry_run else 0.02, self.tick)
+        self.received_at = 0.0
+        # Live serial uses wall time, independent of /clock speed.
+        clock = self.get_clock() if self.dry_run else Clock(clock_type=ClockType.STEADY_TIME)
+        self.timer = self.create_timer(0.2, self.tick, clock=clock)
 
     def clock(self):
         now = self.get_clock().now().nanoseconds
@@ -103,6 +112,7 @@ class RefereeBridge(Node):
         if (message.header.frame_id == self.frame and 0 <= message_age <= self.max_age
                 and (self.latest is None or message_age < age(now, self.latest.header.stamp))):
             self.latest = message
+            self.received_at = time.monotonic()
 
     def close_link(self):
         if self.link is not None:
@@ -137,9 +147,11 @@ class RefereeBridge(Node):
     def tick(self):
         if not self.dry_run and time.monotonic() < self.next_tick:
             return
+        if not self.dry_run and time.monotonic() - self.received_at > self.max_age:
+            self.latest = None
         now = self.clock()
         slots, rejected = validate_slots(
-            self.latest, now, self.frame, self.max_age, self.bounds)
+            self.latest, now, self.frame, self.max_age, self.bounds, self.identity_timeout)
         positions, skipped = project_slots(slots, self.transform)
         packet = encode_frame(positions, self.team, self.seq) if positions else b""
         state = "NO_TARGET"
@@ -150,7 +162,9 @@ class RefereeBridge(Node):
             else:
                 state = "SERIAL_ERROR"
         # Space writes even when ROS time jumps or opening the port takes time.
-        self.next_tick = time.monotonic() + 0.2
+        if not self.dry_run:
+            self.next_tick = time.monotonic() + 0.2
+            self.timer.reset()
         report = DiagnosticArray()
         report.header.stamp = self.get_clock().now().to_msg()
         report.header.frame_id = self.frame

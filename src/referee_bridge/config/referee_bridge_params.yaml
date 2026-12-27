@@ -3,6 +3,7 @@ referee_bridge:
     dry_run: true
     expected_frame: field
     max_age: 0.6
+    identity_timeout: 1.0
     # Activate bounds only after configuring the coordinate frame for validation.
     bounds: [0.0, 0.0, 0.0, 0.0]
     # Empty team previews as red. Live transmission requires R or B.

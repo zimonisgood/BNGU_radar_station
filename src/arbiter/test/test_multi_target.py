@@ -59,3 +59,23 @@ def test_identity_fallback_and_clock_reset():
     arbiter.push("radar", radar, stamp_ns(track.header))
     selected, = arbiter.select(track.header.stamp).targets
     assert not selected.identity_valid
+
+
+def test_new_scan_updates_position_without_refreshing_identity():
+    arbiter = MultiTarget("field", 0.4, 1.0, 1.0)
+    item = observation()
+    header = item.target.header
+    arbiter.push("fusion", ResolvedTargetArray(header=header, targets=[item]), stamp_ns(header))
+    for ns, valid in [(300_000_000, True), (1_100_000_000, False)]:
+        track = Track(id=5, status="DYNAMIC")
+        track.header.frame_id = "field"
+        track.header.stamp.sec = 10 + ns // 10**9
+        track.header.stamp.nanosec = ns % 10**9
+        track.pose.pose.position.x = ns * 1e-9
+        arbiter.push("radar", TrackArray(header=track.header, tracks=[track]), stamp_ns(track.header))
+        selected, = arbiter.select(track.header.stamp).targets
+        assert selected.target.pose.pose.position.x == track.pose.pose.position.x
+        assert selected.identity_valid == valid
+        if valid:
+            assert selected.identity_stamp == header.stamp
+            assert selected.measurement_age == 0
