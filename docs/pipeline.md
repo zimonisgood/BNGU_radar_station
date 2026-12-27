@@ -87,3 +87,5 @@ Foxglove Studio 连接 `ws://127.0.0.1:8765` 后导入 `docs/foxglove_camera_lay
 - 默认 `pnp_armor_width_m: 0.1317`、`pnp_armor_height_m: 0.0588`、`pnp_expected_normal_up: 0.2588`（sin 15°）对应仿真西侧场景的 RMUA19 小装甲；实机更换装甲或安装倾角后须在 `src/camera/config/camera_params.yaml` 修改。
 
 远程电脑访问时把监听地址改为 `foxglove_address:=0.0.0.0`（仅限可信局域网）。
+
+裁判通信见[雷达站坐标上报](referee.md)，包含仿真预览、实机坐标标定和串口联调步骤。

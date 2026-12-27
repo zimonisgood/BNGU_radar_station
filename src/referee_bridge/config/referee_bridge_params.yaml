@@ -5,3 +5,9 @@ referee_bridge:
     max_age: 0.6
     # Activate bounds only after configuring the coordinate frame for validation.
     bounds: [0.0, 0.0, 0.0, 0.0]
+    # Empty team previews as red. Live transmission requires R or B.
+    own_team: ""
+    serial_port: ""
+    # [translation x (m), translation y (m), counterclockwise yaw (deg)]
+    # Centered simulation field with axes aligned to the referee map.
+    map_transform: [14.0, 7.5, 0.0]

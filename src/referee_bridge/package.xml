@@ -2,11 +2,12 @@
 <package format="3">
   <name>referee_bridge</name>
   <version>0.1.0</version>
-  <description>Dry-run referee slot validation for resolved radar targets.</description>
+  <description>RMUC 2027 radar minimap position reporting.</description>
   <maintainer email="bngu@todo.todo">bngu</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_python</buildtool_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>python3-serial</exec_depend>
   <exec_depend>radar_interfaces</exec_depend>
   <exec_depend>diagnostic_msgs</exec_depend>
   <test_depend>python3-pytest</test_depend>

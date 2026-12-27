@@ -1,14 +1,19 @@
-"""Validate candidate slots before defining any season-specific transport."""
+"""Validate resolved targets and report RMUC 2027 minimap coordinates."""
 
 from collections import Counter
 import json
 import math
+import time
+
+import serial
 
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from radar_interfaces.msg import ResolvedTargetArray
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+
+from .protocol import encode_frame, project_slots
 
 
 def age(now, stamp):
@@ -53,8 +58,21 @@ def validate_slots(message, now, frame, max_age, bounds):
 class RefereeBridge(Node):
     def __init__(self):
         super().__init__("referee_bridge")
-        if not self.declare_parameter("dry_run", True).value:
-            raise ValueError("Hardware transport requires a confirmed deployment protocol")
+        self.dry_run = self.declare_parameter("dry_run", True).value
+        self.team = self.declare_parameter("own_team", "").value
+        self.port = self.declare_parameter("serial_port", "").value
+        self.transform = self.declare_parameter("map_transform", [14.0, 7.5, 0.0]).value
+        if len(self.transform) != 3 or not all(map(math.isfinite, self.transform)):
+            raise ValueError("map_transform requires finite [x_m, y_m, yaw_deg]")
+        if self.dry_run and not self.team:
+            self.team = "R"
+        if self.team not in ("R", "B") or (not self.dry_run and not self.port):
+            raise ValueError("Set own_team to R or B and specify serial_port for live use")
+        self.link = None
+        self.seq = 0
+        self.next_tick = 0.0
+        self.retry_at = 0.0
+        self.error = ""
         self.frame = self.declare_parameter("expected_frame", "field").value
         self.max_age = self.declare_parameter("max_age", 0.6).value
         limits = self.declare_parameter("bounds", [0.0, 0.0, 0.0, 0.0]).value
@@ -67,9 +85,10 @@ class RefereeBridge(Node):
         self.bounds = limits if any(limits) else None
         self.latest = None
         self.last_clock = None
-        self.pub = self.create_publisher(DiagnosticArray, "/referee/dry_run", 10)
+        topic = "/referee/dry_run" if self.dry_run else "/referee/status"
+        self.pub = self.create_publisher(DiagnosticArray, topic, 10)
         self.create_subscription(ResolvedTargetArray, "/target/selected_array", self.receive, 10)
-        self.create_timer(0.2, self.tick)
+        self.create_timer(0.2 if self.dry_run else 0.02, self.tick)
 
     def clock(self):
         now = self.get_clock().now().nanoseconds
@@ -85,17 +104,67 @@ class RefereeBridge(Node):
                 and (self.latest is None or message_age < age(now, self.latest.header.stamp))):
             self.latest = message
 
+    def close_link(self):
+        if self.link is not None:
+            try:
+                self.link.close()
+            except OSError as exc:
+                self.get_logger().warning(str(exc))
+            self.link = None
+
+    def destroy_node(self):
+        self.close_link()
+        return super().destroy_node()
+
+    def transmit(self, packet):
+        if time.monotonic() < self.retry_at:
+            return False
+        try:
+            if self.link is None:
+                self.link = serial.Serial(self.port, 115200, timeout=0, write_timeout=0.05,
+                                          exclusive=True)
+            if self.link.write(packet) != len(packet):
+                raise serial.SerialException("short write")
+            self.error = ""
+            return True
+        except OSError as exc:
+            self.error = str(exc)
+            self.get_logger().error(self.error)
+            self.close_link()
+            self.retry_at = time.monotonic() + 1.0
+            return False
+
     def tick(self):
+        if not self.dry_run and time.monotonic() < self.next_tick:
+            return
         now = self.clock()
         slots, rejected = validate_slots(
             self.latest, now, self.frame, self.max_age, self.bounds)
+        positions, skipped = project_slots(slots, self.transform)
+        packet = encode_frame(positions, self.team, self.seq) if positions else b""
+        state = "NO_TARGET"
+        if packet:
+            if self.dry_run or self.transmit(packet):
+                state = "PREVIEW" if self.dry_run else "WRITTEN"
+                self.seq = (self.seq + 1) % 256
+            else:
+                state = "SERIAL_ERROR"
+        # Space writes even when ROS time jumps or opening the port takes time.
+        self.next_tick = time.monotonic() + 0.2
         report = DiagnosticArray()
         report.header.stamp = self.get_clock().now().to_msg()
         report.header.frame_id = self.frame
         report.status = [DiagnosticStatus(
-            level=DiagnosticStatus.WARN, name="referee_bridge", message="PROTOCOL_UNCONFIRMED",
+            level=(DiagnosticStatus.ERROR if state == "SERIAL_ERROR" else
+                   DiagnosticStatus.OK if packet else DiagnosticStatus.WARN),
+            name="referee_bridge", message=state,
             values=[
-                KeyValue(key="mode", value="dry_run"),
+                KeyValue(key="mode", value="dry_run" if self.dry_run else "serial"),
+                KeyValue(key="own_team", value=self.team),
+                KeyValue(key="positions_cm", value=json.dumps(positions, sort_keys=True)),
+                KeyValue(key="skipped", value=json.dumps(skipped, sort_keys=True)),
+                KeyValue(key="frame_hex", value=packet.hex()),
+                KeyValue(key="serial_error", value=self.error),
                 KeyValue(key="bounds_configured", value=str(self.bounds is not None)),
                 KeyValue(key="slots", value=json.dumps(slots, sort_keys=True)),
                 KeyValue(key="rejected", value=json.dumps(rejected, sort_keys=True)),
