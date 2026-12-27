@@ -54,30 +54,28 @@ const char* ProjectionStatusName(ProjectionStatus status);
 struct ProjectionResult {
   bool ok = false;
   ProjectionStatus status = ProjectionStatus::NO_CAMERA_INFO;
-  cv::Point3d point;          // target-frame ground point (m), valid when ok
-  double range_m = 0.0;       // camera-to-point distance
-  cv::Vec3d ray_camera;       // normalized ray in camera optical frame
+  cv::Point3d point;     // target-frame ground point (m), valid when ok
+  double range_m = 0.0;  // camera-to-point distance
+  cv::Vec3d ray_camera;  // normalized ray in camera optical frame
   std::string detail;
 };
 
 // Validate CameraInfo dimensions, intrinsics and distortion coefficients
-// against the received image size.  Returns false and fills *error otherwise.
-bool ValidateCameraInfo(const CameraIntrinsics& intrinsics, int image_width,
-                        int image_height, std::string* error);
+// against the received image size. The optional detail is for display only.
+ProjectionStatus ValidateCameraInfo(const CameraIntrinsics& intrinsics, int image_width,
+                                    int image_height, std::string* error = nullptr);
 
 // Undistort one pixel to a normalized ray in the camera optical frame
 // (+X right, +Y down, +Z forward).  OpenCV calib3d is used, so plumb_bob and
 // rational_polynomial are supported; fisheye/equidistant is rejected.
-bool UndistortPixel(const CameraIntrinsics& intrinsics, const cv::Point2d& pixel,
-                    cv::Vec3d* ray, std::string* error);
+bool UndistortPixel(const CameraIntrinsics& intrinsics, const cv::Point2d& pixel, cv::Vec3d* ray,
+                    std::string* error);
 
 // Intersect the undistorted ray with the known ground plane.
 // T_target_from_camera is the 4x4 rigid transform from the camera optical
 // frame to the target frame at the image capture time.
-ProjectionResult ProjectGroundPoint(const CameraIntrinsics& intrinsics,
-                                    const cv::Point2d& pixel,
+ProjectionResult ProjectGroundPoint(const CameraIntrinsics& intrinsics, const cv::Point2d& pixel,
                                     const cv::Matx44d& T_target_from_camera,
-                                    const GroundPlane& plane,
-                                    const PixelRoi& roi = PixelRoi{});
+                                    const GroundPlane& plane, const PixelRoi& roi = PixelRoi{});
 
 }  // namespace radar
