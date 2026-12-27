@@ -1,0 +1,13 @@
+name,rows,cols,costs,expected_cpp,expected_python
+no_tracks,0,2,,,
+no_detections,2,0,,-1 -1,-1 -1
+zero_cost,1,1,0,0,0
+below_threshold,1,1,0.999999,0,0
+forbidden,1,6,nan inf -inf -0.01 1 1.1,-1,-1
+mixed_invalid,2,3,nan 0.1 inf 0.3 -1 1,1 0,1 0
+more_tracks,3,1,inf 0.1 0.2,-1 0 -1,-1 0 -1
+more_detections,2,3,0.5 0.1 0.4 0.3 0.2 0.8,1 0,1 0
+global_optimum,2,2,0.1 0.2 0.3 0.9,1 0,1 0
+equal_costs,2,2,0.25 0.25 0.25 0.25,0 1,0 1
+unreachable_row,3,3,0.3 0.1 inf inf inf inf 0.6 nan 0.2,1 -1 2,1 -1 2
+cardinality_vs_unmatched_penalty,2,2,0 0.8 0.8 inf,1 0,0 -1

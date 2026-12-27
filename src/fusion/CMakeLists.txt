@@ -25,6 +25,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_association test/test_association.cpp src/association.cpp)
   target_include_directories(test_association PRIVATE src)
+  target_compile_definitions(test_association PRIVATE
+    ASSIGNMENT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../../tests/fixtures/assignment.csv")
 endif()
 
 ament_package()

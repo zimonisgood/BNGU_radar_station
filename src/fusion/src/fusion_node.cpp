@@ -40,6 +40,11 @@ using sensor_msgs::msg::CameraInfo;
 using SteadyClock = std::chrono::steady_clock;
 
 constexpr std::size_t kCacheSize = 64;
+constexpr double kMinOpticalDepthM = 0.1;
+// The box distance gates a match. The center term breaks ties inside the box.
+constexpr double kBoxDistanceWeight = 0.95;
+constexpr double kCenterDistanceWeight = 0.05;
+constexpr double kCenterDistanceCap = 0.99;
 constexpr double kForbidden = std::numeric_limits<double>::infinity();
 
 int64_t stamp_ns(const builtin_interfaces::msg::Time & stamp)
@@ -74,6 +79,21 @@ struct Identity
 {
   std::string label;
   int64_t stamp;
+};
+
+struct ProjectedTrack
+{
+  const Track & track;
+  geometry_msgs::msg::Point position;
+  cv::Point2d pixel;
+  double gate;
+};
+
+struct Match
+{
+  const ProjectedTrack & candidate;
+  const CameraDetection & detection;
+  double cost;
 };
 
 class FusionNode : public rclcpp::Node
@@ -220,10 +240,10 @@ private:
     return fixed;
   }
 
-  double cost(const cv::Point2d & projected, double gate,
-    const geometry_msgs::msg::Point & position, const CameraDetection & detection,
-    const Track & track, int64_t stamp) const
+  double cost(const ProjectedTrack & candidate, const CameraDetection & detection,
+    int64_t stamp) const
   {
+    const auto & [track, position, projected, gate] = candidate;
     if ((detection.team != "R" && detection.team != "B") ||
       detection.robot_id <= 0 || detection.robot_id > 7 || detection.class_name !=
       detection.team + std::to_string(detection.robot_id) ||
@@ -263,8 +283,166 @@ private:
     }
     const auto cx = (detection.x_min + detection.x_max) * 0.5;
     const auto cy = (detection.y_min + detection.y_max) * 0.5;
-    return 0.95 * distance / gate +
-           0.05 * std::min(0.99, std::hypot(projected.x - cx, projected.y - cy) / gate);
+    return kBoxDistanceWeight * distance / gate +
+           kCenterDistanceWeight * std::min(kCenterDistanceCap, std::hypot(projected.x - cx, projected.y - cy) / gate);
+  }
+
+  static bool valid_distortion(const CameraInfo & info)
+  {
+    const auto & model = info.distortion_model;
+    const auto & d = info.d;
+    return (model.empty() || model == "plumb_bob" || model == "rational_polynomial") &&
+      (d.empty() || d.size() == 4 || d.size() == 5 || d.size() == 8 ||
+       d.size() == 12 || d.size() == 14) &&
+      std::all_of(d.begin(), d.end(), [](double value) {return std::isfinite(value);});
+  }
+
+  std::vector<ProjectedTrack> project_tracks(const TrackArray & scan,
+    const CameraInfo & intrinsics, const geometry_msgs::msg::TransformStamped & optical_from_field,
+    double dt) const
+  {
+    const cv::Matx33d k(intrinsics.k.data());
+    const cv::Mat distortion = distorted_ ? cv::Mat(intrinsics.d) : cv::Mat();
+    std::vector<ProjectedTrack> candidates;
+    candidates.reserve(scan.tracks.size());
+    for (const auto & track : scan.tracks) {
+      if (track.status != "STATIONARY" && track.status != "DYNAMIC" &&
+        track.status != "COASTING")
+      {
+        continue;
+      }
+      auto position = track.pose.pose.position;
+      position.x += track.twist.twist.linear.x * dt;
+      position.y += track.twist.twist.linear.y * dt;
+      position.z += track.twist.twist.linear.z * dt;
+      geometry_msgs::msg::PointStamped point, optical;
+      point.header = scan.header;
+      point.point = position;
+      tf2::doTransform(point, optical, optical_from_field);
+      if (!std::isfinite(optical.point.x) || !std::isfinite(optical.point.y) ||
+        !std::isfinite(optical.point.z) || optical.point.z <= kMinOpticalDepthM)
+      {
+        continue;
+      }
+
+      std::vector<cv::Point2d> projected;
+      cv::projectPoints(
+        std::vector<cv::Point3d>{{optical.point.x, optical.point.y, optical.point.z}},
+        cv::Vec3d{}, cv::Vec3d{}, k, distortion, projected);
+      const auto pixel = projected.front();
+      if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y) || pixel.x < 0 ||
+        pixel.y < 0 || pixel.x >= intrinsics.width || pixel.y >= intrinsics.height)
+      {
+        continue;
+      }
+
+      const auto gate = std::max(min_pixel_gate_, k(0, 0) * gate_radius_ / optical.point.z);
+      candidates.push_back({track, position, pixel, gate});
+    }
+    return candidates;
+  }
+
+  std::vector<Match> match_tracks(const std::vector<ProjectedTrack> & candidates,
+    const CameraDetectionArray & frame, int64_t camera_stamp) const
+  {
+    std::vector<std::vector<double>> costs;
+    costs.reserve(candidates.size());
+    for (const auto & candidate : candidates) {
+      auto & row = costs.emplace_back();
+      row.reserve(frame.detections.size());
+      for (const auto & detection : frame.detections) {
+        row.push_back(cost(candidate, detection, camera_stamp));
+      }
+    }
+
+    const auto columns = assign(costs);
+    std::vector<Match> matches;
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+      const auto column = columns[i];
+      if (column >= 0) {
+        matches.push_back({candidates[i], frame.detections[column], costs[i][column]});
+      }
+    }
+    return matches;
+  }
+
+  void update_identities(const std::vector<Match> & matches, int64_t camera_stamp)
+  {
+    for (auto it = identities_.begin(); it != identities_.end();) {
+      if (camera_stamp - it->second.stamp > identity_ttl_) {
+        it = identities_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (const auto & match : matches) {
+      identities_[match.candidate.track.id] = Identity{match.detection.class_name, camera_stamp};
+    }
+  }
+
+  static DiagnosticStatus match_status(const Match & match, int64_t camera_stamp, int64_t radar_stamp)
+  {
+    const double dt = (camera_stamp - radar_stamp) * 1e-9;
+    DiagnosticStatus status;
+    status.name = "fusion/association";
+    status.level = DiagnosticStatus::OK;
+    status.message = "MATCHED";
+    add(status, "track_id", std::to_string(match.candidate.track.id));
+    add(status, "class_name", match.detection.class_name);
+    add(status, "camera_stamp_ns", std::to_string(camera_stamp));
+    add(status, "radar_stamp_ns", std::to_string(radar_stamp));
+    add(status, "delta_ms", std::to_string(dt * 1000));
+    add(status, "cost", std::to_string(match.cost));
+    add(status, "radar_state", match.candidate.track.status);
+    return status;
+  }
+
+  ResolvedTarget resolve_target(const CameraDetectionArray & frame, const Match & match) const
+  {
+    const auto & track = match.candidate.track;
+    const auto & detection = match.detection;
+    ResolvedTarget item;
+    item.target = target(frame);
+    item.target.valid = true;
+    item.target.track_id = track.id;
+    item.target.status = track.status;
+    item.target.confidence = std::min(track.confidence, detection.confidence);
+    item.target.pose = track.pose;
+    item.target.pose.pose.position = match.candidate.position;
+    item.target.twist = track.twist;
+    item.identity_valid = true;
+    item.team = detection.team;
+    item.robot_id = static_cast<uint8_t>(detection.robot_id);
+    item.identity_confidence = detection.confidence;
+    item.identity_stamp = frame.header.stamp;
+    return item;
+  }
+
+  void publish_matches(const CameraDetectionArray & frame, const std::vector<Match> & matches,
+    int64_t camera_stamp, int64_t radar_stamp)
+  {
+    if (matches.empty()) {
+      publish_invalid(frame, "NO_GATED_MATCH");
+      return;
+    }
+    DiagnosticArray report;
+    report.header = frame.header;
+    TargetPosition best = target(frame);
+    ResolvedTargetArray resolved;
+    resolved.header = best.header;
+    for (const auto & match : matches) {
+      report.status.push_back(match_status(match, camera_stamp, radar_stamp));
+      auto item = resolve_target(frame, match);
+      if (!best.valid || item.target.confidence > best.confidence) {
+        best = item.target;
+      }
+      resolved.targets.push_back(std::move(item));
+    }
+
+    consumed_track_ = radar_stamp;
+    diagnostics_->publish(report);
+    fused_->publish(best);
+    fused_array_->publish(resolved);
   }
 
   void associate(const CameraDetectionArray & frame, int64_t camera_stamp)
@@ -279,13 +457,7 @@ private:
       publish_invalid(frame, "NO_CAMERA_INFO");
       return;
     }
-    const auto & model = intrinsics->distortion_model;
-    const auto & d = intrinsics->d;
-    if ((!model.empty() && model != "plumb_bob" && model != "rational_polynomial") ||
-      (!d.empty() && d.size() != 4 && d.size() != 5 && d.size() != 8 &&
-      d.size() != 12 && d.size() != 14) ||
-      !std::all_of(d.begin(), d.end(), [](double value) {return std::isfinite(value);}))
-    {
+    if (!valid_distortion(*intrinsics)) {
       publish_invalid(frame, "INVALID_DISTORTION");
       return;
     }
@@ -301,113 +473,10 @@ private:
 
     const auto radar_stamp = stamp_ns(scan->header.stamp);
     const double dt = (camera_stamp - radar_stamp) * 1e-9;
-    const cv::Matx33d k(intrinsics->k.data());
-    const cv::Mat distortion = distorted_ ? cv::Mat(intrinsics->d) : cv::Mat();
-    std::vector<const Track *> candidates;
-    std::vector<geometry_msgs::msg::Point> predictions;
-    std::vector<std::vector<double>> costs;
-
-    for (const auto & track : scan->tracks) {
-      if (track.status != "STATIONARY" && track.status != "DYNAMIC" &&
-        track.status != "COASTING")
-      {
-        continue;
-      }
-      auto position = track.pose.pose.position;
-      position.x += track.twist.twist.linear.x * dt;
-      position.y += track.twist.twist.linear.y * dt;
-      position.z += track.twist.twist.linear.z * dt;
-      geometry_msgs::msg::PointStamped point, optical;
-      point.header = scan->header;
-      point.point = position;
-      tf2::doTransform(point, optical, optical_from_field);
-      if (!std::isfinite(optical.point.x) || !std::isfinite(optical.point.y) ||
-        !std::isfinite(optical.point.z) || optical.point.z <= 0.1)
-      {
-        continue;
-      }
-
-      std::vector<cv::Point2d> projected;
-      cv::projectPoints(
-        std::vector<cv::Point3d>{{optical.point.x, optical.point.y, optical.point.z}},
-        cv::Vec3d{}, cv::Vec3d{}, k, distortion, projected);
-      const auto pixel = projected.front();
-      if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y) || pixel.x < 0 ||
-        pixel.y < 0 || pixel.x >= intrinsics->width || pixel.y >= intrinsics->height)
-      {
-        continue;
-      }
-
-      const auto gate = std::max(min_pixel_gate_, k(0, 0) * gate_radius_ / optical.point.z);
-      candidates.push_back(&track);
-      predictions.push_back(position);
-      auto & row = costs.emplace_back();
-      for (const auto & detection : frame.detections) {
-        row.push_back(cost(pixel, gate, position, detection, track, camera_stamp));
-      }
-    }
-
-    for (auto it = identities_.begin(); it != identities_.end();) {
-      if (camera_stamp - it->second.stamp > identity_ttl_) {
-        it = identities_.erase(it);
-      } else {
-        ++it;
-      }
-    }
-    DiagnosticArray report;
-    report.header = frame.header;
-    TargetPosition best = target(frame);
-    ResolvedTargetArray resolved;
-    resolved.header = best.header;
-    const auto matches = assign(costs);
-    for (std::size_t i = 0; i < matches.size(); ++i) {
-      if (matches[i] < 0) {
-        continue;
-      }
-      const auto & detection = frame.detections[matches[i]];
-      const auto & track = *candidates[i];
-      identities_[track.id] = Identity{detection.class_name, camera_stamp};
-      DiagnosticStatus status;
-      status.name = "fusion/association";
-      status.level = DiagnosticStatus::OK;
-      status.message = "MATCHED";
-      add(status, "track_id", std::to_string(track.id));
-      add(status, "class_name", detection.class_name);
-      add(status, "camera_stamp_ns", std::to_string(camera_stamp));
-      add(status, "radar_stamp_ns", std::to_string(radar_stamp));
-      add(status, "delta_ms", std::to_string(dt * 1000));
-      add(status, "cost", std::to_string(costs[i][matches[i]]));
-      add(status, "radar_state", track.status);
-      report.status.push_back(std::move(status));
-
-      ResolvedTarget item;
-      item.target = target(frame);
-      item.target.valid = true;
-      item.target.track_id = track.id;
-      item.target.status = track.status;
-      item.target.confidence = std::min(track.confidence, detection.confidence);
-      item.target.pose = track.pose;
-      item.target.pose.pose.position = predictions[i];
-      item.target.twist = track.twist;
-      item.identity_valid = true;
-      item.team = detection.team;
-      item.robot_id = static_cast<uint8_t>(detection.robot_id);
-      item.identity_confidence = detection.confidence;
-      item.identity_stamp = frame.header.stamp;
-      if (!best.valid || item.target.confidence > best.confidence) {
-        best = item.target;
-      }
-      resolved.targets.push_back(std::move(item));
-    }
-
-    if (report.status.empty()) {
-      publish_invalid(frame, "NO_GATED_MATCH");
-      return;
-    }
-    consumed_track_ = radar_stamp;
-    diagnostics_->publish(report);
-    fused_->publish(best);
-    fused_array_->publish(resolved);
+    const auto candidates = project_tracks(*scan, *intrinsics, optical_from_field, dt);
+    const auto matches = match_tracks(candidates, frame, camera_stamp);
+    update_identities(matches, camera_stamp);
+    publish_matches(frame, matches, camera_stamp, radar_stamp);
   }
 
   TargetPosition target(const CameraDetectionArray & frame) const
