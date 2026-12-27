@@ -19,7 +19,8 @@ find_package(geometry_msgs REQUIRED)
 
 add_subdirectory(../../cpp radar_core_build EXCLUDE_FROM_ALL)
 
-add_library(camera_processing STATIC src/frame_processing.cpp src/camera_options.cpp)
+add_library(camera_processing STATIC src/frame_processing.cpp src/camera_options.cpp
+                                       src/detection_view.cpp)
 target_link_libraries(camera_processing radar_core)
 target_include_directories(camera_processing PUBLIC src)
 ament_target_dependencies(camera_processing rclcpp radar_interfaces sensor_msgs)
@@ -38,6 +39,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_pipeline radar_core)
   ament_add_gtest(test_frame_processing test/test_frame_processing.cpp)
   target_link_libraries(test_frame_processing camera_processing)
+  ament_add_gtest(test_detection_view test/test_detection_view.cpp)
+  target_link_libraries(test_detection_view camera_processing)
 endif()
 
 install(TARGETS camera_ros_node

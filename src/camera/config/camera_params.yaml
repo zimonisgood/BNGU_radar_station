@@ -33,3 +33,17 @@ camera_ros_node:
     color_target_min_saturation: 120
     color_target_min_value: 50
     color_target_max_detections: 8
+
+    # 标注帧（仅在有人订阅时生成）：与输入帧同时间戳、同 frame_id。
+    # 原始 Image 供 RViz/rqt，JPEG CompressedImage 供 Foxglove 降低带宽。
+    detection_image_topic: "/camera/detection_image"
+    detection_image_compressed_topic: "/camera/detection_image/compressed"
+    detection_image_jpeg_quality: 85
+    # 调试用 PnP 叠加，不改变检测或定位输出。
+    # 默认装甲尺寸与倾角对应仿真西侧场景的 RMUA19 小装甲，实机须按实测修改。
+    pnp_enabled: true
+    pnp_armor_width_m: 0.1317
+    pnp_armor_height_m: 0.0588
+    pnp_max_rms_px: 2.0
+    pnp_expected_normal_up: 0.25881904510252074
+    pnp_normal_up_tolerance: 0.13

@@ -23,6 +23,7 @@
 | /preprocess/output → /segment/cluster_array | 统计滤波后的结构化聚类，空帧也应发布 | /segment/clusters 是调试点云。检查邻居数、聚类半径和最小点数 |
 | /tracking/tracks → /target/position | 跨帧轨迹和激光主目标 | 检查时间顺序和坐标系。COASTING 是短时预测，LOST 不参与选源 |
 | /camera/detections → /target/camera | 像素框、定位状态及单个相机候选 | CameraInfo、光学帧、成像时刻 TF、畸变设置及 /camera/diagnostics |
+| /camera/detection_image · /camera/detection_image/compressed | 与源相机帧同时间戳、同 frame_id 的标注帧：车体框、装甲框与车号、PnP 结果 | 是否有订阅者（未订阅时不生成）；PnP 参数见 camera_params.yaml |
 | /target/fused_array、/target/fused | 关联成功后的机器人身份与位置 | /fusion/association，检查编号、时间差、像素和地面距离门限 |
 | /target/selected、/target/selected_array | 主目标与多目标集合 | /target/arbiter_status，检查超时、恢复等待和有效性 |
 
@@ -38,8 +39,8 @@ ros2 launch launch/radar_system.launch.py --show-args
 ros2 launch camera camera_debug.launch.py
 # 测试图验证结束后按 Ctrl+C，再运行 ICP 数值测试
 /usr/bin/python3 simulation/test_icp_fixture.py \
-  --map simulation/maps/rmuc2026_field.reference.pcd \
-  --metadata simulation/maps/rmuc2026_field.manifest.json \
+  --map simulation/maps/rmuc2027_field.reference.pcd \
+  --metadata simulation/maps/rmuc2027_field.manifest.json \
   --output /tmp/icp.json --node-log /tmp/icp.log
 ```
 
@@ -67,3 +68,22 @@ source build/verify/install/local_setup.bash
 帧号从 0 开始，区间包含起点、不含终点。上例选取第 31 至 99 帧，在运动段内索引 24 的位置停车 42 帧。用 `--start-range` 和 `--static-frames` 调整起步，用 `--drop-local` 调整遮挡起点。完整选项见 `--help`。
 
 跟踪和融合的指派测试共用 `tests/fixtures/assignment.csv`。C++ 优先最大化合法匹配数量，Python 为未匹配轨迹计入固定代价。最后一组用例保留了两种策略产生不同结果的情形。
+
+## Foxglove 查看标注相机帧
+
+`scripts/radar.sh sim/replay/hardware` 默认只启动 Foxglove bridge，不打开 Gazebo 窗口和 RViz，监听 `ws://127.0.0.1:8765`。需要时用 `--gazebo`（仅 sim）、`--rviz`、`--no-foxglove`、`--foxglove-port`、`--foxglove-address` 调整；关闭 Foxglove Studio 不影响仿真和算法。也可直接用 launch 启动：
+
+```bash
+ros2 launch launch/radar_system.launch.py mode:=sim
+ros2 launch launch/radar_system.launch.py mode:=sim gui:=true rviz:=true
+ros2 launch camera camera_debug.launch.py foxglove:=true
+```
+
+Foxglove Studio 连接 `ws://127.0.0.1:8765` 后导入 `docs/foxglove_camera_layout.json`，Image 面板订阅 `/camera/detection_image/compressed`。该话题只在有人订阅时编码 JPEG，时间戳与 `frame_id` 和同帧 `/camera/detections` 一致；`/camera/detection_image` 是同一画面的原始 bgr8。画面内容：
+
+- 绿色框为车体；红/蓝框为装甲，标签为车号和置信度（如 `R3 92%`）。
+- 装甲框旁的 `PnP ...` 为调试用平面 PnP：从装甲框内灯条像素提取四角，再解 IPPE；成功时显示相机光学系下的 x/y/z 和重投影 RMS，并画出重投影四边形与法向。失败时显示 `light bars not found`、`ambiguous`、`high residual` 或缺失的 CameraInfo/TF 状态。
+- 只有已知 `R#`/`B#` 车号的检测尝试 PnP；色靶或未知身份只画框。PnP 不参与 `/camera/detections` 与 `/target/camera` 的定位输出。
+- 默认 `pnp_armor_width_m: 0.1317`、`pnp_armor_height_m: 0.0588`、`pnp_expected_normal_up: 0.2588`（sin 15°）对应仿真西侧场景的 RMUA19 小装甲；实机更换装甲或安装倾角后须在 `src/camera/config/camera_params.yaml` 修改。
+
+远程电脑访问时把监听地址改为 `foxglove_address:=0.0.0.0`（仅限可信局域网）。

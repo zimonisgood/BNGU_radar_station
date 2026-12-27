@@ -1,0 +1,57 @@
+# RMUC 2027 国赛场地（官方 RMUC2027_V1.0.0.stp 转换）
+# 官方 STEP 未声明场地坐标基准；本文件的 field 基准是临时基准，见 layout.json。
+name: rmuc2027_field
+map_frame: field
+length_unit: m
+
+source:
+  official_step: RMUC2027_V1.0.0.stp
+  step_sha256: a5ad3ede3b7674fc98f2e73b71717216383cb2b4b5dcdbe900c2038918bea8e0
+  step_md5: 3d3d6a411f44e9a4983794261b3f0bf7
+  step_deflection_mm: 80
+  note: >-
+    官方 RMUC 2027 场地总装 00_RMUC20270001_ASM，
+    从 RoboMaster 社区《RMU 2027场地图纸&可移动道具开源》（2026-10-15）下载。
+    场地网格按 STEP 面颜色分组，碰撞网格由同一几何生成（非平板）。
+
+field:
+  # 战场中心线地面顶面；2027 场地实测为向长边两侧倾斜约 1.5° 的 V 形地面。
+  origin_cad_mm: [0.0, 1624.34365, -1641.34367649]
+  nominal_size_m: [28.0, 15.0]
+  measured_size_m: [28.0, 15.0]
+  axes:
+    x: "+CAD X（场地长边）"
+    y: "+CAD Y（场地宽边）"
+    z: "+CAD Z（向上）"
+
+world_from_field:
+  translation_m: [17.0, 0.0, 0.0]
+  yaw_rad: -1.5707963267948966
+  note: >-
+    雷达站在 world 原点，LiDAR 前向为 world +X。场地绕 world Z 旋转 -90°，
+    使 field +Y（场地宽边）指向 world +X。17.0 m 为 P0 临时名义布站距离，不是官方安装值。
+
+radar_station:
+  assembly_sdf: ../../../build/sim-p0/assembly/station.sdf
+  pose_world: [0.0, 0.0, 1.5, 1.5707963267948966, 0.0, 0.0]
+  note: 保留现有倒置装配和 world -> radar_station_link TF。
+
+targets:
+  static_reference: false
+  test:
+    - name: target_red
+      field_xy_m: [-3.0, 0.0]
+      radius_m: 0.30
+      height_m: 0.70
+      color_rgba: [0.85, 0.05, 0.05, 1.0]
+    - name: target_blue
+      field_xy_m: [3.0, 2.0]
+      radius_m: 0.30
+      height_m: 0.70
+      color_rgba: [0.05, 0.10, 0.90, 1.0]
+  camera:
+    - name: camera_red
+      field_xy_m: [-3.0, -6.0]
+      radius_m: 0.30
+      height_m: 0.70
+      color_rgba: [0.85, 0.05, 0.05, 1.0]

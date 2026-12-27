@@ -1,6 +1,6 @@
 # RMUC 2026 场地网格与早期测试世界
 
-默认仿真使用[西侧布站生成器](../rmuc2026_radar_baseline/generate.py)和 RMUA19 双车。下文的侧向布站、灰色场地和圆柱只用于复现早期测试。
+2026 场地已由 [RMUC 2027 场地](../rmuc2027_field/README.md) 替换，默认仿真使用 [rmuc2027_radar_baseline](../rmuc2027_radar_baseline/generate.py)。本目录仅作为 2026 历史场景保留，下文的侧向布站、灰色场地和圆柱只用于复现早期测试。
 
 场景以官方 STEP 导出的轻量 STL 和外部 Gazebo 装配生成。仓库包含提取后的网格及四个可直接运行的世界。原始 STEP 文件不随仓库分发。重新生成前先运行下方装配生成命令。
 

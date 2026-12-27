@@ -4,9 +4,11 @@
 //   FrameSource + car/armor YOLO + 可选 M_ground 标定
 //
 // 输出:
-//   /camera/detections  radar_interfaces/msg/CameraDetectionArray
-//   /target/camera      radar_interfaces/msg/TargetPosition
-//   /camera/diagnostics diagnostic_msgs/msg/DiagnosticStatus
+//   /camera/detections                  radar_interfaces/msg/CameraDetectionArray
+//   /target/camera                      radar_interfaces/msg/TargetPosition
+//   /camera/diagnostics                 diagnostic_msgs/msg/DiagnosticStatus
+//   /camera/detection_image             sensor_msgs/msg/Image（标注帧，仅有订阅者时生成）
+//   /camera/detection_image/compressed  sensor_msgs/msg/CompressedImage（JPEG，供 Foxglove）
 //
 // ROS 图像模式 (camera_mode=ros_image):
 //   - 订阅 /camera/image_raw 与 /camera/camera_info，使用 CameraInfo 的 K/D
@@ -39,13 +41,14 @@
 #include <radar_interfaces/msg/target_position.hpp>
 #include <sensor_msgs/image_encodings.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
+#include <sensor_msgs/msg/compressed_image.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2_ros/buffer.h>
 #include <tf2_ros/transform_listener.h>
 
-#include "frame_processing.hpp"
+#include "detection_view.hpp"
 #include "radar/camera/frame_source.hpp"
 #include "radar/config/config.hpp"
 #include "radar/geo/calibration.hpp"
@@ -155,6 +158,11 @@ class CameraRosNode : public rclcpp::Node {
       mask_ = cv::imread(cfg_.Resolve(cfg_.map_mask));
     }
 
+    const rclcpp::QoS annotated_qos(1);
+    annotated_ = this->create_publisher<sensor_msgs::msg::Image>(
+        options_.detection_image_topic, annotated_qos);
+    annotated_compressed_ = this->create_publisher<sensor_msgs::msg::CompressedImage>(
+        options_.detection_image_compressed_topic, annotated_qos);
     const auto qos = rclcpp::QoS(10);
     detections_pub_ = this->create_publisher<radar_interfaces::msg::CameraDetectionArray>(
         options_.detections_topic, qos);
@@ -358,9 +366,40 @@ class CameraRosNode : public rclcpp::Node {
     for (const auto& raw : detections) {
       output.add(raw, project(raw, geometry, frame.size()));
     }
+    publish_annotated(frame, cars, detections, geometry, output.array.header);
     record_frame(output, geometry);
     detections_pub_->publish(output.array);
     target_pub_->publish(output.best);
+  }
+
+  void publish_annotated(const cv::Mat& frame, const std::vector<radar::Detection>& cars,
+                         const std::vector<camera::RawDetection>& detections,
+                         const camera::FrameGeometry& geometry,
+                         const std_msgs::msg::Header& header) {
+    const bool raw_wanted = annotated_->get_subscription_count() > 0;
+    const bool compressed_wanted = annotated_compressed_->get_subscription_count() > 0;
+    if (!raw_wanted && !compressed_wanted)
+      return;
+    const auto poses = camera::estimate_armor_poses(frame, detections, geometry, options_);
+    const cv::Mat view = camera::draw_detection_view(frame, cars, detections, poses);
+    if (raw_wanted) {
+      annotated_->publish(*cv_bridge::CvImage(header, "bgr8", view).toImageMsg());
+    }
+    if (compressed_wanted) {
+      std::vector<uchar> buffer;
+      const std::vector<int> params{cv::IMWRITE_JPEG_QUALITY,
+                                    options_.detection_image_jpeg_quality};
+      if (!cv::imencode(".jpg", view, buffer, params)) {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                             "annotated frame JPEG encode failed");
+        return;
+      }
+      sensor_msgs::msg::CompressedImage message;
+      message.header = header;
+      message.format = "bgr8; jpeg compressed bgr8";
+      message.data.assign(buffer.begin(), buffer.end());
+      annotated_compressed_->publish(message);
+    }
   }
 
   diagnostic_msgs::msg::KeyValue value(const std::string& key, const std::string& value) {
@@ -412,6 +451,8 @@ class CameraRosNode : public rclcpp::Node {
     diagnostics_pub_->publish(status);
   }
 
+  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr annotated_;
+  rclcpp::Publisher<sensor_msgs::msg::CompressedImage>::SharedPtr annotated_compressed_;
   const camera::CameraOptions options_;
   radar::AppConfig cfg_;
   radar::Calibration calib_;

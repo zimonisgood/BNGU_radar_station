@@ -4,6 +4,7 @@ from pathlib import Path
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -28,6 +29,11 @@ def generate_launch_description():
       /camera/detections
       /target/camera
       /camera/diagnostics
+      /camera/detection_image
+      /camera/detection_image/compressed
+
+    用 Foxglove 查看标注帧:
+      ros2 launch camera camera_debug.launch.py foxglove:=true
     """
     prefix = Path(get_package_prefix("camera")).resolve()
     ws_dir = next((root for root in (*prefix.parents, Path.cwd())
@@ -61,6 +67,15 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "target_frame", default_value="",
             description="默认 ROS 图像用 field，单应性地图用 camera_map"),
+        DeclareLaunchArgument(
+            "foxglove", default_value="false",
+            description="是否同时启动 Foxglove WebSocket bridge"),
+        DeclareLaunchArgument(
+            "foxglove_port", default_value="8765",
+            description="Foxglove WebSocket 端口"),
+        DeclareLaunchArgument(
+            "foxglove_address", default_value="127.0.0.1",
+            description="Foxglove 监听地址；远程访问时设为 0.0.0.0"),
         Node(
             package="camera",
             executable="camera_ros_node",
@@ -80,5 +95,17 @@ def generate_launch_description():
                     "target_frame": ParameterValue(LaunchConfiguration("target_frame"), value_type=str),
                 },
             ],
+        ),
+        Node(
+            package="foxglove_bridge",
+            executable="foxglove_bridge",
+            name="foxglove_bridge",
+            output="screen",
+            condition=IfCondition(LaunchConfiguration("foxglove")),
+            parameters=[{
+                "port": ParameterValue(LaunchConfiguration("foxglove_port"), value_type=int),
+                "address": LaunchConfiguration("foxglove_address"),
+                "use_sim_time": False,
+            }],
         ),
     ])

@@ -1,12 +1,12 @@
 {
   "schema": "rmuc2026.reference_manifest/v1",
-  "created_utc": "2026-12-26T17:49:08.476481+00:00",
+  "created_utc": "2026-12-27T05:54:03.459101+00:00",
   "map_frame": "field",
   "length_unit": "m",
   "pcd": {
     "path": "west.reference.pcd",
-    "sha256": "5e810c66b74afcdd16b9ab266b462a06c9711221a1b7ec92d637dbf3af04e977",
-    "points": 49580,
+    "sha256": "b9aadd9ee52bc006209c17c209fbf595474af091f1d9c68596fbad51a67e11ce",
+    "points": 49418,
     "fields": [
       "x",
       "y",
@@ -16,10 +16,1008 @@
     "data": "binary"
   },
   "scenario": {
-    "name": "rmuc2026_west",
-    "layout": "../../build/sim-p0/west-map/layout.json",
-    "mesh": null,
-    "world": "../../build/sim-p0/west-map/west.sdf",
+    "name": "rmuc2027_west",
+    "layout": "/home/zimon/Documents/BNGU_radar_station/build/sim-p0/assembly/87/west.layout.json",
+    "mesh": {
+      "palette": [
+        {
+          "index": 0,
+          "file": "field_color_00.stl",
+          "color": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "triangles": 73796,
+          "sha256": "008a002f107683735c21f231df9983809a90a1cb818c050a78a4f57fb863f920",
+          "bounds_m": {
+            "min": [
+              -13.9999,
+              -7.1373,
+              -0.1255
+            ],
+            "max": [
+              14.0,
+              7.1373,
+              3.499
+            ]
+          }
+        },
+        {
+          "index": 1,
+          "file": "field_color_01.stl",
+          "color": [
+            0.0331,
+            0.0331,
+            0.0331
+          ],
+          "triangles": 48166,
+          "sha256": "d4de02e1a206c9586df7bbdbca1f313e18bd4355ca098ba7c524afb602cf6d0c",
+          "bounds_m": {
+            "min": [
+              -14.0,
+              -8.0016,
+              -0.3
+            ],
+            "max": [
+              14.0,
+              8.0016,
+              3.4849
+            ]
+          }
+        },
+        {
+          "index": 2,
+          "file": "field_color_02.stl",
+          "color": [
+            0.1473,
+            0.1473,
+            0.1473
+          ],
+          "triangles": 20373,
+          "sha256": "fd9b257b55fe9522c2f87a674639d6bb4a8c263fa4831973f87e2158e2bd7b44",
+          "bounds_m": {
+            "min": [
+              -13.2493,
+              -6.7736,
+              0.1969
+            ],
+            "max": [
+              13.2489,
+              6.7736,
+              1.0841
+            ]
+          }
+        },
+        {
+          "index": 3,
+          "file": "field_color_03.stl",
+          "color": [
+            0.0517,
+            0.0517,
+            0.0517
+          ],
+          "triangles": 9476,
+          "sha256": "a00a98f5b87a2f764a6c07d0ab81ed608531b43bf097277053d00d2df8cba969",
+          "bounds_m": {
+            "min": [
+              -0.7665,
+              -1.0734,
+              0.15
+            ],
+            "max": [
+              0.7623,
+              1.0776,
+              1.453
+            ]
+          }
+        },
+        {
+          "index": 4,
+          "file": "field_color_04.stl",
+          "color": [
+            0.6757,
+            0.6055,
+            0.4696
+          ],
+          "triangles": 4773,
+          "sha256": "4e57af0025021d921af164e74c6cf26f180200f4c2585f951d2427a59152a48a",
+          "bounds_m": {
+            "min": [
+              -13.2327,
+              -6.74,
+              0.3317
+            ],
+            "max": [
+              13.2327,
+              6.74,
+              0.7269
+            ]
+          }
+        },
+        {
+          "index": 5,
+          "file": "field_color_05.stl",
+          "color": [
+            0.0497,
+            0.0497,
+            0.0497
+          ],
+          "triangles": 3753,
+          "sha256": "e200f2829e054c1a079a265d2c6aa2e99f3202b9dfc778cc97a046126ba9829c",
+          "bounds_m": {
+            "min": [
+              -13.4777,
+              -6.717,
+              0.352
+            ],
+            "max": [
+              13.4778,
+              6.717,
+              0.7091
+            ]
+          }
+        },
+        {
+          "index": 6,
+          "file": "field_color_06.stl",
+          "color": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 1930,
+          "sha256": "7f6dd2a7ba81c6b136caca60882626d4b3188ecea50c0e7a9ca1b5b6ceabe8e5",
+          "bounds_m": {
+            "min": [
+              -11.9979,
+              -1.4642,
+              0.3213
+            ],
+            "max": [
+              11.9963,
+              0.81,
+              3.486
+            ]
+          }
+        },
+        {
+          "index": 7,
+          "file": "field_color_07.stl",
+          "color": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "triangles": 1927,
+          "sha256": "0610d0dc5b9019899162d60a4b5368ab7a2a9a79d29ca7ad437497c33db6abaa",
+          "bounds_m": {
+            "min": [
+              -3.3706,
+              -4.1353,
+              0.3213
+            ],
+            "max": [
+              3.3706,
+              4.1357,
+              3.486
+            ]
+          }
+        },
+        {
+          "index": 8,
+          "file": "field_color_08.stl",
+          "color": [
+            0.3185,
+            0.3185,
+            0.3185
+          ],
+          "triangles": 1772,
+          "sha256": "865bb5c4a459816eb51b56cba7a596947a6358b5128e2c41bbbd326170702a91",
+          "bounds_m": {
+            "min": [
+              -12.7852,
+              -7.1495,
+              1.1484
+            ],
+            "max": [
+              12.7852,
+              7.1495,
+              1.5388
+            ]
+          }
+        },
+        {
+          "index": 9,
+          "file": "field_color_09.stl",
+          "color": [
+            0.5776,
+            0.5776,
+            0.4564
+          ],
+          "triangles": 1475,
+          "sha256": "d12c81ee613982ac2c870f4801fa7a14a80555019050c4dea4c81a833fbebf18",
+          "bounds_m": {
+            "min": [
+              -14.0,
+              -7.5228,
+              -0.1962
+            ],
+            "max": [
+              14.0,
+              7.5228,
+              1.7018
+            ]
+          }
+        },
+        {
+          "index": 10,
+          "file": "field_color_10.stl",
+          "color": [
+            0.0505,
+            0.3104,
+            0.3547
+          ],
+          "triangles": 1474,
+          "sha256": "b5b2a6923e4c0139a9f134cc26e676e82ff10009fb27608dd267f272c0f827b6",
+          "bounds_m": {
+            "min": [
+              -12.1103,
+              -0.501,
+              0.2438
+            ],
+            "max": [
+              12.1087,
+              0.501,
+              1.1717
+            ]
+          }
+        },
+        {
+          "index": 11,
+          "file": "field_color_11.stl",
+          "color": [
+            0.1626,
+            0.0174,
+            0.0174
+          ],
+          "triangles": 1459,
+          "sha256": "2d6de284c5dbcfa8e14316fa3fbb5268c563072e084e57153b17e8f402d9c5ce",
+          "bounds_m": {
+            "min": [
+              -3.0678,
+              -4.017,
+              1.7157
+            ],
+            "max": [
+              3.0678,
+              4.017,
+              1.7814
+            ]
+          }
+        },
+        {
+          "index": 12,
+          "file": "field_color_12.stl",
+          "color": [
+            0.402,
+            0.4564,
+            0.5457
+          ],
+          "triangles": 1422,
+          "sha256": "9cf65bba9029d86c995e077df193266a3e61cc75bf562c2553affd358bdbc2e0",
+          "bounds_m": {
+            "min": [
+              -11.7291,
+              -0.1842,
+              1.0508
+            ],
+            "max": [
+              11.7275,
+              0.1842,
+              1.1056
+            ]
+          }
+        },
+        {
+          "index": 13,
+          "file": "field_color_13.stl",
+          "color": [
+            0.2234,
+            0.1329,
+            0.0116
+          ],
+          "triangles": 1397,
+          "sha256": "67d112d8b6914c4ebfa6884e4674cc87e9fcb06320c166c4d08b130f33af05db",
+          "bounds_m": {
+            "min": [
+              -11.6875,
+              -0.1175,
+              1.2381
+            ],
+            "max": [
+              11.6859,
+              0.1175,
+              1.3507
+            ]
+          }
+        },
+        {
+          "index": 14,
+          "file": "field_color_14.stl",
+          "color": [
+            0.6775,
+            0.7854,
+            0.8543
+          ],
+          "triangles": 1363,
+          "sha256": "03fbf6a41a01f4e45b78542ee4d3ced12c7515545ec8391690761bb775780f34",
+          "bounds_m": {
+            "min": [
+              -0.5629,
+              -0.6351,
+              2.0578
+            ],
+            "max": [
+              0.5628,
+              0.635,
+              3.1365
+            ]
+          }
+        },
+        {
+          "index": 15,
+          "file": "field_color_15.stl",
+          "color": [
+            0.0097,
+            0.0097,
+            0.0097
+          ],
+          "triangles": 1272,
+          "sha256": "b9c8d6df45cd29c4dac8a815a1020a45a3033657778eedb87d3c85fc25049715",
+          "bounds_m": {
+            "min": [
+              -1.0136,
+              -1.0136,
+              0.296
+            ],
+            "max": [
+              1.0136,
+              1.0136,
+              0.546
+            ]
+          }
+        },
+        {
+          "index": 16,
+          "file": "field_color_16.stl",
+          "color": [
+            1.0,
+            0.0021,
+            0.0021
+          ],
+          "triangles": 1209,
+          "sha256": "06451205daf776c3810a076521091ecbe71700d98e1be12fcd0a396eaec3a6b1",
+          "bounds_m": {
+            "min": [
+              -13.3541,
+              -7.4393,
+              -0.135
+            ],
+            "max": [
+              13.6427,
+              7.4412,
+              3.1371
+            ]
+          }
+        },
+        {
+          "index": 17,
+          "file": "field_color_17.stl",
+          "color": [
+            0.0482,
+            0.2307,
+            0.8879
+          ],
+          "triangles": 1184,
+          "sha256": "cf2fed29f2cd41baea454c69b081ea8fe5aff7e4644709ab11e8288e009c7b13",
+          "bounds_m": {
+            "min": [
+              -3.176,
+              -3.9406,
+              0.3546
+            ],
+            "max": [
+              3.176,
+              3.9406,
+              0.5374
+            ]
+          }
+        },
+        {
+          "index": 18,
+          "file": "field_color_18.stl",
+          "color": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "triangles": 858,
+          "sha256": "27dfe360e6cc32895b995bc19eca070876c4b4e1d33663b9aa02955b90daa42c",
+          "bounds_m": {
+            "min": [
+              -0.3658,
+              -0.1514,
+              1.0636
+            ],
+            "max": [
+              0.3616,
+              0.1556,
+              1.1826
+            ]
+          }
+        },
+        {
+          "index": 19,
+          "file": "field_color_19.stl",
+          "color": [
+            1.0,
+            1.0,
+            0.8879
+          ],
+          "triangles": 808,
+          "sha256": "360ae91a7afe719cc5aa8f1011016c9bd0015f2278113225adf70b875d681549",
+          "bounds_m": {
+            "min": [
+              -3.0594,
+              -3.9704,
+              1.7378
+            ],
+            "max": [
+              3.0594,
+              3.9704,
+              1.7787
+            ]
+          }
+        },
+        {
+          "index": 20,
+          "file": "field_color_20.stl",
+          "color": [
+            0.7453,
+            0.8879,
+            1.0
+          ],
+          "triangles": 796,
+          "sha256": "a5ee05ad794c58ebce07f75c2ee3d4889a8cc5127a74cc8bf59c12ea4f5f29bf",
+          "bounds_m": {
+            "min": [
+              -3.2934,
+              -3.776,
+              0.4025
+            ],
+            "max": [
+              3.2934,
+              3.776,
+              0.6045
+            ]
+          }
+        },
+        {
+          "index": 21,
+          "file": "field_color_21.stl",
+          "color": [
+            0.0742,
+            0.0742,
+            0.0742
+          ],
+          "triangles": 760,
+          "sha256": "00c2b9cbbe0dbd066387667cd42ab0946b3fde578f2ce03987c5005aa59c9406",
+          "bounds_m": {
+            "min": [
+              -3.2762,
+              -4.0268,
+              1.7927
+            ],
+            "max": [
+              3.2762,
+              4.0268,
+              1.8222
+            ]
+          }
+        },
+        {
+          "index": 22,
+          "file": "field_color_22.stl",
+          "color": [
+            0.4919,
+            0.1873,
+            0.089
+          ],
+          "triangles": 698,
+          "sha256": "358cfde26af2076ac425f438d7f0c476da0ebd9e723edab413d8758af359d5d2",
+          "bounds_m": {
+            "min": [
+              -3.1334,
+              -3.8996,
+              0.395
+            ],
+            "max": [
+              3.1335,
+              3.8996,
+              1.3078
+            ]
+          }
+        },
+        {
+          "index": 23,
+          "file": "field_color_23.stl",
+          "color": [
+            0.1322,
+            0.1308,
+            0.3685
+          ],
+          "triangles": 689,
+          "sha256": "b78c0f861f49efc2e2c3196cf1df4606275d982b3e38c4f3d67e491852b9f0c8",
+          "bounds_m": {
+            "min": [
+              -0.4898,
+              -0.2301,
+              0.9246
+            ],
+            "max": [
+              0.4856,
+              0.2343,
+              1.3844
+            ]
+          }
+        },
+        {
+          "index": 24,
+          "file": "field_color_24.stl",
+          "color": [
+            0.016,
+            0.0685,
+            0.5149
+          ],
+          "triangles": 621,
+          "sha256": "67d43723bf8b91127d2f7ef538e55dad353fb404c4a0797d3640d1606c815331",
+          "bounds_m": {
+            "min": [
+              -12.7901,
+              -7.1133,
+              1.4801
+            ],
+            "max": [
+              12.7901,
+              7.1133,
+              1.5612
+            ]
+          }
+        },
+        {
+          "index": 25,
+          "file": "field_color_25.stl",
+          "color": [
+            0.4064,
+            0.0,
+            0.2429
+          ],
+          "triangles": 588,
+          "sha256": "fba6844efc3e51bb6dc049a85c6d6a8ca706587b8ed368cfb16310f3d83e0687",
+          "bounds_m": {
+            "min": [
+              -3.123,
+              -3.8884,
+              0.3507
+            ],
+            "max": [
+              3.123,
+              3.8884,
+              0.5505
+            ]
+          }
+        },
+        {
+          "index": 26,
+          "file": "field_color_26.stl",
+          "color": [
+            0.0529,
+            0.0529,
+            0.0529
+          ],
+          "triangles": 541,
+          "sha256": "4c585bd349b25362d7ea0fb28473bf131e8423ff0714bd902230b1bd359fd6af",
+          "bounds_m": {
+            "min": [
+              -13.8,
+              -7.4993,
+              -0.1664
+            ],
+            "max": [
+              13.8,
+              7.4993,
+              0.7103
+            ]
+          }
+        },
+        {
+          "index": 27,
+          "file": "field_color_27.stl",
+          "color": [
+            0.3185,
+            1.0,
+            0.3185
+          ],
+          "triangles": 492,
+          "sha256": "264c7b9c01dabc0618296f163ddb4f81de74f7d91ba0bef43a65a3ca5d9d8453",
+          "bounds_m": {
+            "min": [
+              -0.439,
+              -0.0422,
+              0.8827
+            ],
+            "max": [
+              0.4348,
+              0.0464,
+              0.9957
+            ]
+          }
+        },
+        {
+          "index": 28,
+          "file": "field_color_28.stl",
+          "color": [
+            0.521,
+            0.521,
+            0.521
+          ],
+          "triangles": 491,
+          "sha256": "2ecb0611bc8facdcfbcc6995da6d25228cb8480a5ff7fbb531727e75794d144a",
+          "bounds_m": {
+            "min": [
+              -12.3494,
+              -2.1947,
+              -0.0575
+            ],
+            "max": [
+              12.3492,
+              2.1947,
+              0.75
+            ]
+          }
+        },
+        {
+          "index": 29,
+          "file": "field_color_29.stl",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 490,
+          "sha256": "76881d07eab24d6571ca8a3172dee879640bab622bae9a9aaa1deb66f9d50565",
+          "bounds_m": {
+            "min": [
+              -14.0,
+              -7.2854,
+              -0.1908
+            ],
+            "max": [
+              14.0,
+              7.2854,
+              2.653
+            ]
+          }
+        },
+        {
+          "index": 30,
+          "file": "field_color_30.stl",
+          "color": [
+            0.1274,
+            0.1274,
+            0.1274
+          ],
+          "triangles": 481,
+          "sha256": "f049b5e132d5efe48e287fccd3dca5a023c556f16038f23a28b6e515b395530f",
+          "bounds_m": {
+            "min": [
+              -3.2561,
+              -3.9468,
+              0.686
+            ],
+            "max": [
+              3.2561,
+              3.9468,
+              1.6182
+            ]
+          }
+        },
+        {
+          "index": 31,
+          "file": "field_color_31.stl",
+          "color": [
+            0.8073,
+            0.5542,
+            0.1128
+          ],
+          "triangles": 466,
+          "sha256": "90b6551f7810dab8f5a3778acb55f9aaa28a4f92cef6f43fda3a2bcca14d9d40",
+          "bounds_m": {
+            "min": [
+              -0.4252,
+              -0.0873,
+              0.9897
+            ],
+            "max": [
+              0.4209,
+              0.0915,
+              1.0157
+            ]
+          }
+        },
+        {
+          "index": 32,
+          "file": "field_color_32.stl",
+          "color": [
+            0.0,
+            1.0,
+            1.0
+          ],
+          "triangles": 420,
+          "sha256": "26ab77aa2a6abc1a3729ca325e0751951fe684de7c395c381a1d83a898449b02",
+          "bounds_m": {
+            "min": [
+              -14.0,
+              -4.1663,
+              -0.0828
+            ],
+            "max": [
+              14.0,
+              4.1663,
+              1.6143
+            ]
+          }
+        },
+        {
+          "index": 33,
+          "file": "field_color_33.stl",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "triangles": 395,
+          "sha256": "dd9875c952a30d68786092d0cf271d310f7d25cd424c1549500877b2dd2d5d5e",
+          "bounds_m": {
+            "min": [
+              -12.9518,
+              -7.2749,
+              -0.1641
+            ],
+            "max": [
+              12.923,
+              7.2749,
+              1.601
+            ]
+          }
+        },
+        {
+          "index": 34,
+          "file": "field_color_34.stl",
+          "color": [
+            0.0055,
+            0.0003,
+            0.3104
+          ],
+          "triangles": 300,
+          "sha256": "40782051f5af77610853c77dac1fe79a5a042b24042525009b5372ab4496519e",
+          "bounds_m": {
+            "min": [
+              -13.6427,
+              -7.4412,
+              -0.135
+            ],
+            "max": [
+              0.7738,
+              7.4393,
+              2.6343
+            ]
+          }
+        },
+        {
+          "index": 35,
+          "file": "field_color_35.stl",
+          "color": [
+            0.5583,
+            0.5271,
+            0.4969
+          ],
+          "triangles": 262,
+          "sha256": "22b042913f6a4b89c06e4ae47efc8a8d4cb3664d0b94d5d5533cc1b6e91930ac",
+          "bounds_m": {
+            "min": [
+              -12.7971,
+              -7.1062,
+              -0.0343
+            ],
+            "max": [
+              12.7971,
+              7.1062,
+              1.5551
+            ]
+          }
+        },
+        {
+          "index": 36,
+          "file": "field_color_36.stl",
+          "color": [
+            0.0072,
+            0.01,
+            0.0116
+          ],
+          "triangles": 208,
+          "sha256": "198a8f707138447866a582a4928e5d28ba1647fe6c90cb16168477bc29143048",
+          "bounds_m": {
+            "min": [
+              -3.2637,
+              -3.8805,
+              0.6861
+            ],
+            "max": [
+              3.2637,
+              3.8805,
+              0.7493
+            ]
+          }
+        },
+        {
+          "index": 37,
+          "file": "field_color_37.stl",
+          "color": [
+            0.305,
+            0.305,
+            0.305
+          ],
+          "triangles": 208,
+          "sha256": "627610719574c29969a5b49b9479f8fb38ad03a04cfc643a49cce25d2978aea9",
+          "bounds_m": {
+            "min": [
+              -0.321,
+              -0.321,
+              2.4967
+            ],
+            "max": [
+              0.321,
+              0.321,
+              2.542
+            ]
+          }
+        },
+        {
+          "index": 38,
+          "file": "field_color_38.stl",
+          "color": [
+            0.0054,
+            0.9573,
+            0.0051
+          ],
+          "triangles": 200,
+          "sha256": "cef0da71ba689df0625564499ff4ffab554cb4020632960da850955e18dcd92f",
+          "bounds_m": {
+            "min": [
+              -11.5087,
+              -3.9277,
+              1.2143
+            ],
+            "max": [
+              11.5071,
+              3.9277,
+              1.7151
+            ]
+          }
+        },
+        {
+          "index": 39,
+          "file": "field_color_39.stl",
+          "color": [
+            0.0923,
+            0.0529,
+            0.0015
+          ],
+          "triangles": 176,
+          "sha256": "a67c97743b21e3a4785b299f3f61eccb40e9d7641efef9570c8b084e783ea8de",
+          "bounds_m": {
+            "min": [
+              -11.6833,
+              -0.066,
+              1.3069
+            ],
+            "max": [
+              11.6817,
+              0.066,
+              1.3485
+            ]
+          }
+        },
+        {
+          "index": 40,
+          "file": "field_color_40.stl",
+          "color": [
+            0.0003,
+            0.0003,
+            0.0003
+          ],
+          "triangles": 100,
+          "sha256": "724b0957ce3a8deaf7426e1cbcf3a4353097f70f2c051810a75506926bd0ea07",
+          "bounds_m": {
+            "min": [
+              -14.0,
+              -3.5448,
+              -0.0926
+            ],
+            "max": [
+              14.0,
+              3.5448,
+              0.3469
+            ]
+          }
+        },
+        {
+          "index": 41,
+          "file": "field_color_41.stl",
+          "color": [
+            0.0183,
+            0.0026,
+            0.0
+          ],
+          "triangles": 60,
+          "sha256": "10cc29ad0f9d60b03852059a5650c8063cb93cbd67b54249370e559eda485914",
+          "bounds_m": {
+            "min": [
+              -3.3778,
+              -4.1493,
+              1.3972
+            ],
+            "max": [
+              3.3778,
+              4.1493,
+              1.6106
+            ]
+          }
+        }
+      ],
+      "collision": {
+        "file": "field_collision.stl",
+        "triangles": 60000,
+        "sha256": "38f9c3d958d54390a97de26170ed93cc36399900d0313fab0da01f91b54d065c",
+        "bounds_m": {
+          "min": [
+            -14.0,
+            -8.0016,
+            -0.3
+          ],
+          "max": [
+            14.0,
+            8.0016,
+            3.4979
+          ]
+        }
+      },
+      "bounds_m": {
+        "min": [
+          -14.0,
+          -8.0016,
+          -0.3
+        ],
+        "max": [
+          14.0,
+          8.0016,
+          3.499
+        ]
+      }
+    },
+    "world": "/home/zimon/Documents/BNGU_radar_station/build/sim-p0/assembly/87/west.sdf",
     "radar_station": [
       -15.5,
       0.0,
@@ -34,24 +1032,24 @@
   },
   "acquisition": {
     "topic": "/livox/lidar/points",
-    "frames": 499,
-    "input_points": 4990000,
-    "finite_points": 3638699,
-    "finite_ratio": 0.729198,
-    "roi_points": 2430241,
-    "roi_ratio": 0.667887,
+    "frames": 419,
+    "input_points": 4190000,
+    "finite_points": 3064558,
+    "finite_ratio": 0.731398,
+    "roi_points": 2083426,
+    "roi_ratio": 0.679846,
     "roi": {
-      "half_extent_x_m": 15.500004,
-      "half_extent_y_m": 8.996565,
+      "half_extent_x_m": 15.5,
+      "half_extent_y_m": 9.0,
       "z_min_m": -0.6,
       "z_max_m": 3.0
     },
-    "sim_start": 3.352,
-    "sim_end": 53.152,
-    "sim_duration_s": 49.8,
-    "wall_duration_s": 49.804,
+    "sim_start": 8.552,
+    "sim_end": 50.352,
+    "sim_duration_s": 41.8,
+    "wall_duration_s": 41.821,
     "voxel_m": 0.08,
-    "coverage_voxels": 49580,
+    "coverage_voxels": 49418,
     "source_frame": "lidar_link",
     "target_frame": "field"
   },
@@ -84,321 +1082,202 @@
     ],
     "max_translation_delta_m": 0.0,
     "max_rotation_delta": 0.0,
-    "tf_failures_skipped": 2
+    "tf_failures_skipped": 0
   },
   "control_points": null,
   "coverage": {
     "grid_cell_m": 0.25,
     "grid_shape": [
-      113,
+      112,
       60
     ],
-    "occupied_cells": 3452,
-    "total_cells": 6780,
-    "coverage_fraction": 0.509145,
+    "occupied_cells": 3363,
+    "total_cells": 6720,
+    "coverage_fraction": 0.500446,
     "floor_band_m": 0.05,
-    "floor_coverage_fraction": 0.230088,
+    "floor_coverage_fraction": 0.223065,
     "blind_spot_clusters": [
       {
-        "cells": 1725,
+        "cells": 1726,
         "x_min_m": -14.0,
-        "x_max_m": -4.25,
-        "y_min_m": -7.4966,
-        "y_max_m": 7.5034
+        "x_max_m": -4.5,
+        "y_min_m": -7.5,
+        "y_max_m": 7.5
       },
       {
-        "cells": 603,
-        "x_min_m": 8.75,
-        "x_max_m": 14.25,
-        "y_min_m": -7.4966,
-        "y_max_m": 7.5034
+        "cells": 1279,
+        "x_min_m": -0.25,
+        "x_max_m": 14.0,
+        "y_min_m": -7.0,
+        "y_max_m": 7.5
       },
       {
-        "cells": 407,
-        "x_min_m": 1.0,
-        "x_max_m": 7.25,
-        "y_min_m": -6.9966,
-        "y_max_m": 7.5034
+        "cells": 50,
+        "x_min_m": 4.5,
+        "x_max_m": 8.25,
+        "y_min_m": -7.5,
+        "y_max_m": -5.25
       },
       {
-        "cells": 68,
-        "x_min_m": 0.25,
-        "x_max_m": 3.25,
-        "y_min_m": -0.9966,
-        "y_max_m": 1.2534
+        "cells": 22,
+        "x_min_m": 9.25,
+        "x_max_m": 10.25,
+        "y_min_m": -7.5,
+        "y_max_m": -3.5
       },
       {
-        "cells": 53,
-        "x_min_m": 7.75,
-        "x_max_m": 9.5,
-        "y_min_m": -2.2466,
-        "y_max_m": 3.5034
+        "cells": 22,
+        "x_min_m": 10.0,
+        "x_max_m": 10.75,
+        "y_min_m": -7.5,
+        "y_max_m": -3.25
       },
       {
-        "cells": 43,
-        "x_min_m": 8.0,
-        "x_max_m": 9.75,
-        "y_min_m": 3.7534,
-        "y_max_m": 7.5034
-      },
-      {
-        "cells": 33,
-        "x_min_m": 11.5,
-        "x_max_m": 13.0,
-        "y_min_m": -6.7466,
-        "y_max_m": -4.4966
-      },
-      {
-        "cells": 31,
-        "x_min_m": 12.0,
-        "x_max_m": 14.25,
-        "y_min_m": -7.4966,
-        "y_max_m": -4.9966
-      },
-      {
-        "cells": 23,
-        "x_min_m": 0.5,
-        "x_max_m": 2.25,
-        "y_min_m": 6.5034,
-        "y_max_m": 7.5034
+        "cells": 22,
+        "x_min_m": 11.0,
+        "x_max_m": 12.25,
+        "y_min_m": -7.5,
+        "y_max_m": -5.75
       },
       {
         "cells": 21,
-        "x_min_m": 9.5,
-        "x_max_m": 10.25,
-        "y_min_m": -1.4966,
-        "y_max_m": 3.2534
-      },
-      {
-        "cells": 16,
-        "x_min_m": 9.25,
-        "x_max_m": 10.25,
-        "y_min_m": 3.7534,
-        "y_max_m": 6.7534
+        "x_min_m": 8.5,
+        "x_max_m": 9.5,
+        "y_min_m": -7.5,
+        "y_max_m": -3.25
       },
       {
         "cells": 15,
-        "x_min_m": -0.25,
-        "x_max_m": 1.5,
-        "y_min_m": -7.4966,
-        "y_max_m": -6.4966
+        "x_min_m": -2.75,
+        "x_max_m": -0.25,
+        "y_min_m": -4.75,
+        "y_max_m": -3.75
       },
       {
-        "cells": 13,
+        "cells": 12,
         "x_min_m": -4.5,
         "x_max_m": -3.0,
-        "y_min_m": -5.9966,
-        "y_max_m": -4.7466
+        "y_min_m": -5.75,
+        "y_max_m": -4.75
       },
       {
-        "cells": 13,
-        "x_min_m": -0.5,
-        "x_max_m": 0.5,
-        "y_min_m": -0.7466,
-        "y_max_m": 0.7534
-      },
-      {
-        "cells": 10,
-        "x_min_m": 7.5,
+        "cells": 11,
+        "x_min_m": 7.25,
         "x_max_m": 8.0,
-        "y_min_m": 5.5034,
-        "y_max_m": 7.5034
+        "y_min_m": 5.5,
+        "y_max_m": 7.5
       },
       {
         "cells": 10,
         "x_min_m": 8.0,
-        "x_max_m": 8.75,
-        "y_min_m": 3.2534,
-        "y_max_m": 5.2534
+        "x_max_m": 8.5,
+        "y_min_m": 5.5,
+        "y_max_m": 7.5
       },
       {
         "cells": 10,
+        "x_min_m": 8.25,
+        "x_max_m": 9.0,
+        "y_min_m": -7.5,
+        "y_max_m": -5.75
+      },
+      {
+        "cells": 9,
+        "x_min_m": 13.0,
+        "x_max_m": 14.0,
+        "y_min_m": -7.0,
+        "y_max_m": -6.25
+      },
+      {
+        "cells": 8,
         "x_min_m": 8.5,
         "x_max_m": 9.0,
-        "y_min_m": -7.4966,
-        "y_max_m": -5.2466
-      },
-      {
-        "cells": 9,
-        "x_min_m": 11.0,
-        "x_max_m": 11.75,
-        "y_min_m": -7.4966,
-        "y_max_m": -6.4966
-      },
-      {
-        "cells": 9,
-        "x_min_m": 11.0,
-        "x_max_m": 11.5,
-        "y_min_m": -2.7466,
-        "y_max_m": -0.9966
+        "y_min_m": 1.75,
+        "y_max_m": 3.5
       },
       {
         "cells": 6,
-        "x_min_m": 6.5,
-        "x_max_m": 6.75,
-        "y_min_m": -4.9966,
-        "y_max_m": -3.4966
-      },
-      {
-        "cells": 6,
-        "x_min_m": 6.75,
-        "x_max_m": 7.0,
-        "y_min_m": 1.0034,
-        "y_max_m": 2.5034
-      },
-      {
-        "cells": 6,
-        "x_min_m": 8.5,
-        "x_max_m": 8.75,
-        "y_min_m": 1.2534,
-        "y_max_m": 2.7534
-      },
-      {
-        "cells": 5,
-        "x_min_m": -0.75,
-        "x_max_m": -0.0,
-        "y_min_m": -6.2466,
-        "y_max_m": -5.7466
-      },
-      {
-        "cells": 5,
-        "x_min_m": -0.5,
-        "x_max_m": -0.0,
-        "y_min_m": 6.7534,
-        "y_max_m": 7.5034
-      },
-      {
-        "cells": 5,
-        "x_min_m": 6.75,
-        "x_max_m": 7.0,
-        "y_min_m": -2.2466,
-        "y_max_m": -0.9966
-      },
-      {
-        "cells": 5,
-        "x_min_m": 7.0,
-        "x_max_m": 7.25,
-        "y_min_m": -4.7466,
-        "y_max_m": -3.4966
-      },
-      {
-        "cells": 5,
-        "x_min_m": 7.25,
-        "x_max_m": 7.5,
-        "y_min_m": -6.2466,
-        "y_max_m": -4.9966
-      },
-      {
-        "cells": 5,
         "x_min_m": 7.5,
         "x_max_m": 7.75,
-        "y_min_m": -4.4966,
-        "y_max_m": -3.2466
+        "y_min_m": -5.0,
+        "y_max_m": -3.5
+      },
+      {
+        "cells": 6,
+        "x_min_m": 8.25,
+        "x_max_m": 8.5,
+        "y_min_m": -5.75,
+        "y_max_m": -4.25
+      },
+      {
+        "cells": 6,
+        "x_min_m": 12.5,
+        "x_max_m": 14.0,
+        "y_min_m": -7.5,
+        "y_max_m": -7.25
       },
       {
         "cells": 5,
-        "x_min_m": 7.75,
-        "x_max_m": 8.0,
-        "y_min_m": -5.7466,
-        "y_max_m": -4.4966
+        "x_min_m": 6.5,
+        "x_max_m": 6.75,
+        "y_min_m": -5.25,
+        "y_max_m": -4.0
+      },
+      {
+        "cells": 5,
+        "x_min_m": 6.75,
+        "x_max_m": 7.0,
+        "y_min_m": -2.75,
+        "y_max_m": -1.5
       },
       {
         "cells": 5,
         "x_min_m": 8.0,
         "x_max_m": 8.25,
-        "y_min_m": -7.2466,
-        "y_max_m": -5.9966
-      },
-      {
-        "cells": 5,
-        "x_min_m": 8.5,
-        "x_max_m": 8.75,
-        "y_min_m": -2.4966,
-        "y_max_m": -1.2466
+        "y_min_m": 2.5,
+        "y_max_m": 3.75
       },
       {
         "cells": 4,
-        "x_min_m": 5.25,
-        "x_max_m": 5.5,
-        "y_min_m": -6.2466,
-        "y_max_m": -5.2466
+        "x_min_m": -0.75,
+        "x_max_m": -0.25,
+        "y_min_m": -6.25,
+        "y_max_m": -5.75
+      },
+      {
+        "cells": 4,
+        "x_min_m": -0.5,
+        "x_max_m": 0.25,
+        "y_min_m": 5.75,
+        "y_max_m": 6.25
       },
       {
         "cells": 4,
         "x_min_m": 6.0,
         "x_max_m": 6.25,
-        "y_min_m": -4.7466,
-        "y_max_m": -3.7466
+        "y_min_m": -5.25,
+        "y_max_m": -4.25
       },
       {
         "cells": 4,
-        "x_min_m": 6.25,
-        "x_max_m": 6.5,
-        "y_min_m": -6.4966,
-        "y_max_m": -5.4966
+        "x_min_m": 7.0,
+        "x_max_m": 7.25,
+        "y_min_m": -5.0,
+        "y_max_m": -4.0
       },
       {
         "cells": 4,
-        "x_min_m": 6.5,
-        "x_max_m": 6.75,
-        "y_min_m": 2.7534,
-        "y_max_m": 3.7534
+        "x_min_m": 7.75,
+        "x_max_m": 8.0,
+        "y_min_m": -6.25,
+        "y_max_m": -5.25
       },
       {
         "cells": 4,
-        "x_min_m": 6.75,
-        "x_max_m": 7.0,
-        "y_min_m": -6.2466,
-        "y_max_m": -5.2466
-      },
-      {
-        "cells": 4,
-        "x_min_m": 7.25,
-        "x_max_m": 7.5,
-        "y_min_m": -1.9966,
-        "y_max_m": -0.9966
-      },
-      {
-        "cells": 4,
-        "x_min_m": 7.25,
-        "x_max_m": 7.5,
-        "y_min_m": -0.4966,
-        "y_max_m": 0.5034
-      },
-      {
-        "cells": 4,
-        "x_min_m": 7.25,
-        "x_max_m": 7.5,
-        "y_min_m": 1.0034,
-        "y_max_m": 2.0034
-      },
-      {
-        "cells": 4,
-        "x_min_m": 7.5,
-        "x_max_m": 7.75,
-        "y_min_m": -7.4966,
-        "y_max_m": -6.4966
-      },
-      {
-        "cells": 4,
-        "x_min_m": 8.0,
-        "x_max_m": 8.5,
-        "y_min_m": -3.9966,
-        "y_max_m": -3.2466
-      },
-      {
-        "cells": 4,
-        "x_min_m": 8.0,
-        "x_max_m": 8.25,
-        "y_min_m": 2.0034,
-        "y_max_m": 3.0034
-      },
-      {
-        "cells": 4,
-        "x_min_m": 8.5,
-        "x_max_m": 9.0,
-        "y_min_m": 2.7534,
-        "y_max_m": 3.5034
+        "x_min_m": 13.0,
+        "x_max_m": 13.5,
+        "y_min_m": -3.25,
+        "y_max_m": -2.5
       }
     ],
     "note": "Grid covers the measured 28 x 15 m floor; empty cells include areas outside the sensor FOV and areas occluded by structures."

@@ -6,7 +6,7 @@
 
 在 Ubuntu 桌面上同时按 **Ctrl + Alt + T**。弹出的窗口就是终端。
 
-## 第二步：打开仿真场地
+## 第二步：启动仿真和 Foxglove
 
 复制下面这一行，在终端按 **Ctrl + Shift + V** 粘贴，再按 **Enter**。
 
@@ -14,26 +14,32 @@
 ~/Documents/BNGU_radar_station/scripts/radar.sh sim
 ```
 
-这条命令会启动虚拟雷达和相机，打开两个窗口。终端会继续打印文字，这是正常的，**先别关它**。
+这条命令启动无界面的 Gazebo 仿真、雷达和相机程序，并打开 Foxglove bridge（`ws://127.0.0.1:8765`）。默认**不打开** Gazebo 窗口和 RViz 窗口。终端会继续打印文字，这是正常的，**先别关它**。
 
-| 窗口 | 看什么 |
+打开 Foxglove Studio，点击 **Open connection**，选择 **Foxglove WebSocket**，地址填 `ws://127.0.0.1:8765`；再在左侧 Layouts 面板导入 `docs/foxglove_camera_layout.json`。连接后 Image 面板显示相机帧：绿色框是车体，红/蓝框是装甲并标着车号和置信度（如 `R3 92%`），框旁是 PnP 结果。
+
+需要窗口时再按需添加（默认都不打开）：
+
+| 命令 | 效果 |
 |---|---|
-| **Gazebo** | 看彩色赛场。雷达站在西侧平台，朝场内看。中央绿色高地上停着两台 RMUA19 机器人。 |
-| **RViz** | 左上是相机画面，左边是红方 4 号，右边是红方 3 号。右边的彩色点云来自激光雷达，颜色表示高度。 |
+| `radar.sh sim --gazebo` | 额外打开 Gazebo 场地窗口 |
+| `radar.sh sim --rviz` | 额外打开 RViz 点云/相机画面 |
+| `radar.sh sim --gazebo --rviz` | 两个窗口都打开 |
+| `radar.sh sim --no-foxglove` | 不启动 Foxglove bridge |
 
-**想看清车和雷达站**，在 Gazebo 右侧的 Entity Tree 里双击下面任意一个名字，再滚动鼠标滚轮拉近或拉远。
+**如果打开了 Gazebo 窗口**，想看清车和雷达站，在 Gazebo 右侧的 Entity Tree 里双击下面任意一个名字，再滚动鼠标滚轮拉近或拉远。
 
 - `radar_station_assembly` 是西侧雷达站，高 3.84 米，朝场内下倾 14°。
 - `rmua19_red3` 和 `rmua19_red4` 是两台车。这个场景用来核对车号和位置，车会停在原地。
-- `rmuc2026_field` 是整个赛场。
+- `rmuc2027_field` 是整个 2027 国赛赛场（保留官方 STEP 面颜色和立体高度碰撞）。
 
-[查看本机相机原图](docs/images/west-camera.jpg) · [查看 RViz 彩色点云截图](docs/images/west-rviz.png)
+[查看本机相机原图](docs/images/west-camera.jpg)
 
 **如果只想看场地，到这里就可以了。** 看完后回到刚才的终端，按 **Ctrl + C** 关闭仿真。
 
 ## 第三步（可选）：检查程序能否认出两台车
 
-等 RViz 出现点云，保持第一个终端运行。按 **Ctrl + Alt + T** 打开第二个终端，粘贴下面这一行，按 **Enter**。
+等几秒让仿真启动完成，保持第一个终端运行。按 **Ctrl + Alt + T** 打开第二个终端，粘贴下面这一行，按 **Enter**。
 
 ```bash
 ~/Documents/BNGU_radar_station/scripts/radar.sh check
@@ -45,8 +51,16 @@
 2. **雷达同时跟踪两车**表示在两个停车位置都测到了车。
 3. **融合同时匹配两车**表示程序把两个车号分别配给了正确的雷达目标。
 
-最后显示 **“通过”** 才算这次检查成功。若帧数为 0，先确认 Gazebo 正在播放、RViz 画面在刷新，再执行一次检查。检查结束后，回第一个终端按 **Ctrl + C** 关闭仿真。
+最后显示 **“通过”** 才算这次检查成功。若帧数为 0，先确认第一个终端里的仿真仍在运行、没有报错，再执行一次检查。检查结束后，回第一个终端按 **Ctrl + C** 关闭仿真。
 
+## Foxglove 画面说明
+
+`radar.sh sim`、`replay`、`hardware` 默认都会启动 Foxglove bridge（`ws://127.0.0.1:8765`），加 `--no-foxglove` 可关闭；需要从其他电脑连接时加 `--foxglove-address 0.0.0.0`。关闭 Foxglove Studio 不影响仿真和算法。Image 面板订阅 `/camera/detection_image/compressed`，与同一帧的检测结果时间戳、坐标系一致：
+
+- 绿色框是车体；红/蓝框是装甲，标签是车号和置信度（如 `R3 92%`）。
+- 装甲框旁的 `PnP ...` 是该帧的平面 PnP 结果：成功时显示相机坐标 x/y/z 和重投影 RMS，并画出重投影的装甲板和法向；`light bars not found`、`ambiguous`、`high residual` 等表示这帧没有可用位姿。
+
+PnP 只是画面上的调试叠加，不改变检测和定位输出。默认装甲尺寸和倾角对应仿真西侧场景的 RMUA19 小装甲，实机更换装甲后改 `src/camera/config/camera_params.yaml` 中的 `pnp_*` 参数。单独调试相机或界面远程访问见[数据流与调试](docs/pipeline.md)。
 ---
 
 ## 接上真实雷达后，怎么验证？
@@ -63,7 +77,7 @@
 ~/Documents/BNGU_radar_station/scripts/radar.sh hardware
 ```
 
-这条命令启动真实雷达，打开两个 RViz 窗口。一个显示去掉背景后剩下的点，另一个显示程序把哪些点归成了同一个物体。保持终端运行。
+这条命令启动真实雷达，默认只打开 Foxglove bridge，不打开 RViz。需要看 RViz 点云/聚类窗口时运行 `radar.sh hardware --rviz`：一个窗口显示去掉背景后剩下的点，另一个显示程序把哪些点归成了同一个物体。保持终端运行。
 
 ### 3. 在第二个终端检查雷达有没有发数据
 

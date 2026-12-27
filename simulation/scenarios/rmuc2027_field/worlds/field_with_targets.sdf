@@ -1,0 +1,878 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.10">
+  <world name="radar_station_assembly">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <scene>
+      <ambient>1 1 1 1</ambient>
+      <background>0.800000012 0.800000012 0.800000012 1</background>
+      <shadows>true</shadows>
+    </scene>
+    <gravity>0 0 -9.8000000000000007</gravity>
+    <magnetic_field>5.5644999999999998e-06 2.2875799999999999e-05 -4.2388400000000002e-05</magnetic_field>
+    <atmosphere type="adiabatic" />
+    <physics type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+    <model name="ground_plane">
+      <static>true</static>
+      <pose>0 0 -0.35 0 0 0</pose>
+      <link name="ground_link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.55 0.55 0.55 1</ambient>
+            <diffuse>0.62 0.62 0.62 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="rmuc2027_field">
+      <static>true</static>
+      <pose>17 0 0 0 0 -1.5707963267949</pose>
+      <link name="field_link">
+        <visual name="field_color_00">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_00.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.500000 0.500000 0.500000 1</ambient>
+            <diffuse>0.500000 0.500000 0.500000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_01">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_01.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.033100 0.033100 0.033100 1</ambient>
+            <diffuse>0.033100 0.033100 0.033100 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_02">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_02.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.147300 0.147300 0.147300 1</ambient>
+            <diffuse>0.147300 0.147300 0.147300 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_03">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_03.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.051700 0.051700 0.051700 1</ambient>
+            <diffuse>0.051700 0.051700 0.051700 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_04">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_04.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.675700 0.605500 0.469600 1</ambient>
+            <diffuse>0.675700 0.605500 0.469600 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_05">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_05.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.049700 0.049700 0.049700 1</ambient>
+            <diffuse>0.049700 0.049700 0.049700 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_06">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_06.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>1.000000 0.000000 0.000000 1</ambient>
+            <diffuse>1.000000 0.000000 0.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_07">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_07.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.000000 0.000000 1.000000 1</ambient>
+            <diffuse>0.000000 0.000000 1.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_08">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_08.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.318500 0.318500 0.318500 1</ambient>
+            <diffuse>0.318500 0.318500 0.318500 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_09">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_09.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.577600 0.577600 0.456400 1</ambient>
+            <diffuse>0.577600 0.577600 0.456400 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_10">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_10.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.050500 0.310400 0.354700 1</ambient>
+            <diffuse>0.050500 0.310400 0.354700 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_11">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_11.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.162600 0.017400 0.017400 1</ambient>
+            <diffuse>0.162600 0.017400 0.017400 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_12">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_12.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.402000 0.456400 0.545700 1</ambient>
+            <diffuse>0.402000 0.456400 0.545700 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_13">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_13.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.223400 0.132900 0.011600 1</ambient>
+            <diffuse>0.223400 0.132900 0.011600 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_14">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_14.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.677500 0.785400 0.854300 1</ambient>
+            <diffuse>0.677500 0.785400 0.854300 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_15">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_15.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.009700 0.009700 0.009700 1</ambient>
+            <diffuse>0.009700 0.009700 0.009700 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_16">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_16.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>1.000000 0.002100 0.002100 1</ambient>
+            <diffuse>1.000000 0.002100 0.002100 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_17">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_17.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.048200 0.230700 0.887900 1</ambient>
+            <diffuse>0.048200 0.230700 0.887900 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_18">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_18.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.000000 1.000000 0.000000 1</ambient>
+            <diffuse>0.000000 1.000000 0.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_19">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_19.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>1.000000 1.000000 0.887900 1</ambient>
+            <diffuse>1.000000 1.000000 0.887900 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_20">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_20.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.745300 0.887900 1.000000 1</ambient>
+            <diffuse>0.745300 0.887900 1.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_21">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_21.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.074200 0.074200 0.074200 1</ambient>
+            <diffuse>0.074200 0.074200 0.074200 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_22">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_22.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.491900 0.187300 0.089000 1</ambient>
+            <diffuse>0.491900 0.187300 0.089000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_23">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_23.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.132200 0.130800 0.368500 1</ambient>
+            <diffuse>0.132200 0.130800 0.368500 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_24">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_24.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.016000 0.068500 0.514900 1</ambient>
+            <diffuse>0.016000 0.068500 0.514900 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_25">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_25.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.406400 0.000000 0.242900 1</ambient>
+            <diffuse>0.406400 0.000000 0.242900 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_26">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_26.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.052900 0.052900 0.052900 1</ambient>
+            <diffuse>0.052900 0.052900 0.052900 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_27">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_27.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.318500 1.000000 0.318500 1</ambient>
+            <diffuse>0.318500 1.000000 0.318500 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_28">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_28.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.521000 0.521000 0.521000 1</ambient>
+            <diffuse>0.521000 0.521000 0.521000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_29">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_29.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.000000 0.000000 0.000000 1</ambient>
+            <diffuse>0.000000 0.000000 0.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_30">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_30.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.127400 0.127400 0.127400 1</ambient>
+            <diffuse>0.127400 0.127400 0.127400 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_31">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_31.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.807300 0.554200 0.112800 1</ambient>
+            <diffuse>0.807300 0.554200 0.112800 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_32">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_32.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.000000 1.000000 1.000000 1</ambient>
+            <diffuse>0.000000 1.000000 1.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_33">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_33.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>1.000000 1.000000 1.000000 1</ambient>
+            <diffuse>1.000000 1.000000 1.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_34">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_34.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.005500 0.000300 0.310400 1</ambient>
+            <diffuse>0.005500 0.000300 0.310400 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_35">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_35.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.558300 0.527100 0.496900 1</ambient>
+            <diffuse>0.558300 0.527100 0.496900 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_36">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_36.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.007200 0.010000 0.011600 1</ambient>
+            <diffuse>0.007200 0.010000 0.011600 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_37">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_37.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.305000 0.305000 0.305000 1</ambient>
+            <diffuse>0.305000 0.305000 0.305000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_38">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_38.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.005400 0.957300 0.005100 1</ambient>
+            <diffuse>0.005400 0.957300 0.005100 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_39">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_39.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.092300 0.052900 0.001500 1</ambient>
+            <diffuse>0.092300 0.052900 0.001500 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_40">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_40.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.000300 0.000300 0.000300 1</ambient>
+            <diffuse>0.000300 0.000300 0.000300 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <visual name="field_color_41">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_color_41.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.018300 0.002600 0.000000 1</ambient>
+            <diffuse>0.018300 0.002600 0.000000 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <collision name="field_collision">
+          <geometry>
+            <mesh>
+              <uri>../meshes/field_collision.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
+          </geometry>
+        </collision>
+      </link>
+    </model>
+    <model name="radar_station_assembly" canonical_link="radar_station_link">
+      <pose>0 0 1.5 1.5707963267949 0 0</pose>
+      <static>true</static>
+      <link name="radar_station_link">
+        <visual name="printed_bracket">
+          <geometry>
+            <mesh>
+              <uri>model://radar_station_bracket/meshes/bracket.stl</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.36 0.37 0.38 1</ambient>
+            <diffuse>0.62 0.64 0.66 1</diffuse>
+          </material>
+          <pose>0 0 0 -1.5707963267949 0 0</pose>
+        </visual>
+        <collision name="printed_bracket_collision">
+          <geometry>
+            <mesh>
+              <uri>model://radar_station_bracket/meshes/bracket.stl</uri>
+            </mesh>
+          </geometry>
+          <pose>0 0 0 -1.5707963267949 0 0</pose>
+        </collision>
+      </link>
+      <link name="lidar_link">
+        <inertial>
+          <pose>-0.0112 0 0 0 0 0</pose>
+          <mass>0.58</mass>
+          <inertia>
+            <ixx>0.000388</ixx>
+            <iyy>0.000645</iyy>
+            <izz>0.000654</izz>
+          </inertia>
+        </inertial>
+        <collision name="housing_bounds">
+          <pose>-0.0112 0 -0.001 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.097 0.064 0.0627</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="housing">
+          <geometry>
+            <mesh>
+              <uri>model://livox_mid70/meshes/mid70_housing.stl</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.18 0.19 0.2 1</ambient>
+            <diffuse>0.24 0.25 0.27 1</diffuse>
+          </material>
+        </visual>
+        <visual name="optical_window">
+          <geometry>
+            <mesh>
+              <uri>model://livox_mid70/meshes/mid70_window.stl</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.03 0.045 0.06 1</ambient>
+            <diffuse>0.055 0.075 0.095 1</diffuse>
+          </material>
+        </visual>
+        <visual name="connector">
+          <geometry>
+            <mesh>
+              <uri>model://livox_mid70/meshes/mid70_connector.stl</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.08 0.08 0.08 1</ambient>
+            <diffuse>0.14 0.14 0.14 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="mid70" type="gpu_lidar">
+          <topic>/livox/lidar/depth_grid</topic>
+          <update_rate>20</update_rate>
+          <always_on>true</always_on>
+          <visualize>false</visualize>
+          <lidar>
+            <scan>
+              <horizontal>
+                <samples>384</samples>
+                <resolution>1</resolution>
+                <min_angle>-0.616101</min_angle>
+                <max_angle>0.616101</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>384</samples>
+                <resolution>1</resolution>
+                <min_angle>-0.616101</min_angle>
+                <max_angle>0.616101</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>0.2</min>
+              <max>260</max>
+              <resolution>0.002</resolution>
+            </range>
+          </lidar>
+        </sensor>
+        <pose relative_to="radar_station_link">0.0597019185840134 -0.0444 0.032 1.5707963267949 0 0</pose>
+      </link>
+      <plugin filename="libmid70_scan.so" name="mid70::ScanSystem">
+        <pattern>livox_mid70/patterns/mid70.csv</pattern>
+        <depth_topic>/livox/lidar/depth_grid</depth_topic>
+        <output_topic>/livox/lidar/points</output_topic>
+        <frame_id>lidar_link</frame_id>
+        <depth_hz>20</depth_hz>
+        <publish_hz>10</publish_hz>
+        <min_range>0.2</min_range>
+        <max_range>130</max_range>
+        <noise_near>0.03</noise_near>
+        <noise_far>0.02</noise_far>
+      </plugin>
+      <link name="camera_link">
+        <pose relative_to="radar_station_link">0.04225 0.0145 0.0835 -1.5707963267949 0 0</pose>
+        <visual name="hikrobot_body">
+          <pose>-0.021 0 0 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.042 0.029 0.029</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>.13 .14 .16 1</ambient>
+            <diffuse>.13 .14 .16 1</diffuse>
+          </material>
+        </visual>
+        <visual name="c_mount">
+          <pose>0.004435 0 0 0 1.5707963267949 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.0127</radius>
+              <length>0.00887</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>.18 .18 .20 1</ambient>
+            <diffuse>.18 .18 .20 1</diffuse>
+          </material>
+        </visual>
+        <visual name="lens_barrel">
+          <pose>0.023335 0 0 0 1.5707963267949 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01625</radius>
+              <length>0.02893</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>.08 .08 .10 1</ambient>
+            <diffuse>.08 .08 .10 1</diffuse>
+          </material>
+        </visual>
+        <visual name="front_rim">
+          <pose>0.039035 0 0 0 1.5707963267949 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.0175</radius>
+              <length>0.00247</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>.08 .08 .1 1</ambient>
+            <diffuse>.08 .08 .1 1</diffuse>
+          </material>
+        </visual>
+        <visual name="front_glass">
+          <pose>0.040435 0 0 0 1.5707963267949 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.014</radius>
+              <length>0.00032999999999999696</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>.09 .20 .28 1</ambient>
+            <diffuse>.09 .20 .28 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="hikrobot" type="camera">
+          <pose>0.025 0 0 0 0 0</pose>
+          <topic>/station/camera/pinhole</topic>
+          <update_rate>10</update_rate>
+          <always_on>true</always_on>
+          <camera>
+            <horizontal_fov>1.0266682151685098</horizontal_fov>
+            <image>
+              <width>1920</width>
+              <height>1200</height>
+              <format>R8G8B8</format>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>130</far>
+            </clip>
+            <lens>
+              <type>gnomonical</type>
+              <intrinsics>
+                <fx>1702.9</fx>
+                <fy>1702.7</fy>
+                <cx>961.6583</cx>
+                <cy>659.463</cy>
+                <s>0</s>
+              </intrinsics>
+            </lens>
+          </camera>
+        </sensor>
+      </link>
+      <frame name="camera_optical_frame" attached_to="camera_link">
+        <pose>0.025 0 0 -1.5707963267949 0 -1.5707963267949</pose>
+      </frame>
+    </model>
+    <model name="test_target_target_red">
+      <static>true</static>
+      <pose>17.000000 3.000000 0.350000 0 0 0</pose>
+      <link name="target_link">
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.300000</radius>
+              <length>0.700000</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder>
+              <radius>0.300000</radius>
+              <length>0.700000</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.8500 0.0500 0.0500 1.0000</ambient>
+            <diffuse>0.8500 0.0500 0.0500 1.0000</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="test_target_target_blue">
+      <static>true</static>
+      <pose>19.000000 -3.000000 0.350000 0 0 0</pose>
+      <link name="target_link">
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.300000</radius>
+              <length>0.700000</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder>
+              <radius>0.300000</radius>
+              <length>0.700000</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.0500 0.1000 0.9000 1.0000</ambient>
+            <diffuse>0.0500 0.1000 0.9000 1.0000</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

@@ -36,6 +36,16 @@ struct CameraOptions {
   int color_target_max_detections = 8;
   bool input_only = false;
   std::string image_topic = "/camera/image_raw";
+  std::string detection_image_topic = "/camera/detection_image";
+  std::string detection_image_compressed_topic = "/camera/detection_image/compressed";
+  int detection_image_jpeg_quality = 85;
+  bool pnp_enabled = true;
+  // 默认值对应仿真西侧场景 RMUA19 小装甲；实机换装后须按实测尺寸与倾角修改。
+  double pnp_armor_width_m = 0.1317;
+  double pnp_armor_height_m = 0.0588;
+  double pnp_max_rms_px = 2.0;
+  double pnp_expected_normal_up = 0.25881904510252074;  // sin(0.262 rad)
+  double pnp_normal_up_tolerance = 0.13;
   radar::PixelRoi ground_roi;
 
   bool ros_image() const { return camera_mode == "ros_image"; }

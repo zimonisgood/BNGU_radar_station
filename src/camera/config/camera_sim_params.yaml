@@ -27,3 +27,14 @@ camera_ros_node:
     color_target_min_saturation: 120
     color_target_min_value: 50
     color_target_max_detections: 8
+    # 标注帧仅在有人订阅时生成；/compressed 为 JPEG，供 Foxglove 直接查看。
+    detection_image_topic: "/camera/detection_image"
+    detection_image_compressed_topic: "/camera/detection_image/compressed"
+    detection_image_jpeg_quality: 85
+    # 调试用 PnP 叠加；默认尺寸与倾角对应西侧场景 RMUA19 小装甲。
+    pnp_enabled: true
+    pnp_armor_width_m: 0.1317
+    pnp_armor_height_m: 0.0588
+    pnp_max_rms_px: 2.0
+    pnp_expected_normal_up: 0.25881904510252074
+    pnp_normal_up_tolerance: 0.13

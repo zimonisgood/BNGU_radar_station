@@ -27,7 +27,7 @@ def configure(context):
         entry = "simulation"
         args = {key: get(key) for key in ("gz_partition", "gui", "rviz", "gazebo_workspace",
                                           "field_targets", "start_gazebo")}
-        args.update(field_scenario="rmuc2026_field", field_generate="false",
+        args.update(field_scenario="rmuc2027_field", field_generate="false",
                     field_registration="true", field_camera="false", ros_domain_id=domain)
     else:
         entry = "radar_station"
@@ -75,6 +75,15 @@ def configure(context):
             Node(package="fusion", executable="fusion_node", output="screen",
                  parameters=[config("fusion", "fusion_sim_params")]),
         ])
+    if get("foxglove") == "true":
+        actions.append(Node(
+            package="foxglove_bridge", executable="foxglove_bridge", name="foxglove_bridge",
+            output="screen",
+            parameters=[{
+                "port": int(get("foxglove_port")),
+                "address": get("foxglove_address"),
+                "use_sim_time": sim,
+            }]))
     return actions
 
 
@@ -82,10 +91,12 @@ def generate_launch_description():
     defaults = {
         "ros_domain_id": "", "gz_partition": "bngu_radar", "gazebo_workspace": "~/Documents/gazebo_ws",
         "field_targets": "robots", "camera_backend": "opencv_dnn", "camera_config": "",
+        "foxglove_port": "8765", "foxglove_address": "127.0.0.1",
     }
     switches = {"start_driver": "true", "device_time": "true",
                 "gui": "false", "rviz": "false", "start_gazebo": "true",
-                "fault_test_inputs": "false", "color_target_fallback": "false"}
+                "fault_test_inputs": "false", "color_target_fallback": "false",
+                "foxglove": "true"}
     return LaunchDescription([
         DeclareLaunchArgument("mode", default_value="sim", choices=["sim", "hardware", "replay"]),
         *(DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()),

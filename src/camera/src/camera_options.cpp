@@ -39,6 +39,15 @@ CameraOptions declare_options(rclcpp::Node& node) {
   read("color_target_max_detections", options.color_target_max_detections);
   read("input_only", options.input_only);
   read("image_topic", options.image_topic);
+  read("detection_image_topic", options.detection_image_topic);
+  read("detection_image_compressed_topic", options.detection_image_compressed_topic);
+  read("detection_image_jpeg_quality", options.detection_image_jpeg_quality);
+  read("pnp_enabled", options.pnp_enabled);
+  read("pnp_armor_width_m", options.pnp_armor_width_m);
+  read("pnp_armor_height_m", options.pnp_armor_height_m);
+  read("pnp_max_rms_px", options.pnp_max_rms_px);
+  read("pnp_expected_normal_up", options.pnp_expected_normal_up);
+  read("pnp_normal_up_tolerance", options.pnp_normal_up_tolerance);
   if (options.target_frame.empty()) {
     options.target_frame = options.ros_image() ? "field" : "camera_map";
   }
@@ -67,6 +76,18 @@ void CameraOptions::validate() const {
 
   if (input_only && !ros_image()) {
     throw std::invalid_argument("input_only requires camera_mode=ros_image");
+  }
+
+  if (detection_image_topic.empty() || detection_image_compressed_topic.empty() ||
+      detection_image_jpeg_quality < 1 || detection_image_jpeg_quality > 100) {
+    throw std::invalid_argument("invalid annotated image topic or JPEG quality");
+  }
+  if (!std::isfinite(pnp_armor_width_m) || pnp_armor_width_m <= 0.0 ||
+      !std::isfinite(pnp_armor_height_m) || pnp_armor_height_m <= 0.0 ||
+      !std::isfinite(pnp_max_rms_px) || pnp_max_rms_px <= 0.0 ||
+      !std::isfinite(pnp_expected_normal_up) || std::abs(pnp_expected_normal_up) > 1.0 ||
+      !std::isfinite(pnp_normal_up_tolerance) || pnp_normal_up_tolerance <= 0.0) {
+    throw std::invalid_argument("invalid PnP geometry parameters");
   }
 }
 }  // namespace camera

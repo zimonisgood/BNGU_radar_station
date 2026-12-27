@@ -76,7 +76,7 @@ def configure(context):
 
     if field_scenario:
         scenario = (repo / "simulation/scenarios" / field_scenario).resolve()
-        if scenario != repo / "simulation/scenarios/rmuc2026_field" or not scenario.is_dir():
+        if not scenario.is_dir() or not (scenario / "layout.json").is_file():
             raise RuntimeError(f"Field scenario unavailable: {scenario}")
         script = Path(get("gazebo_workspace")).expanduser() / "start-radar-assembly.sh"
         if get("start_gazebo") == "true" and not os.access(script, os.X_OK):
@@ -91,7 +91,10 @@ def configure(context):
         runtime = Path(env["ASSEMBLY_RUNTIME"])
         if west:
             if get("start_gazebo") == "true":
-                generator = scenario.parent / "rmuc2026_radar_baseline/generate.py"
+                generator = (scenario.parent /
+                             scenario.name.replace("_field", "_radar_baseline") / "generate.py")
+                if not generator.is_file():
+                    raise RuntimeError(f"Field placement generator unavailable: {generator}")
                 subprocess.run(["/usr/bin/python3", str(generator), str(runtime / "station.json"),
                                 str(runtime), targets], check=True)
             world_name = "robots" if targets == "robots" else "west"
@@ -135,7 +138,7 @@ def configure(context):
         fusion = ExecuteProcess(cmd=fusion_cmd,
                                 additional_env=env, output="screen")
         if get("field_registration") != "false":
-            prefix = "west" if west else "rmuc2026_field"
+            prefix = "west" if west else scenario.name
             map_pcd = Path(get("field_map")).expanduser().resolve() if get("field_map") \
                 else (repo / f"simulation/maps/{prefix}.reference.pcd").resolve()
             map_manifest = Path(get("field_manifest")).expanduser().resolve() \
@@ -233,10 +236,10 @@ def generate_launch_description():
             description="Run ICP, background filter, SOR and clustering in the field branch"),
         DeclareLaunchArgument(
             "field_map", default_value="",
-            description="Static map PCD; empty uses simulation/maps/rmuc2026_field.reference.pcd"),
+            description="Static map PCD; empty uses simulation/maps/<scenario>.reference.pcd (west scene uses west.reference.pcd)"),
         DeclareLaunchArgument(
             "field_manifest", default_value="",
-            description="Static map manifest; empty uses simulation/maps/rmuc2026_field.manifest.json"),
+            description="Static map manifest; empty uses simulation/maps/<scenario>.manifest.json (west scene uses west.manifest.json)"),
         DeclareLaunchArgument(
             "field_camera", default_value="false",
             description="Start the camera consumer node in the field branch (requires a rebuilt camera package)"),
