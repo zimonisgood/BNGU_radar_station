@@ -7,16 +7,11 @@
 
 #include "radar/geo/ground_projector.hpp"
 
-namespace radar
-{
+namespace radar {
 
-enum class PnpStatus
-{
-  OK, INVALID_GEOMETRY, NO_PHYSICAL_SOLUTION, HIGH_RESIDUAL, AMBIGUOUS
-};
+enum class PnpStatus { OK, INVALID_GEOMETRY, NO_PHYSICAL_SOLUTION, HIGH_RESIDUAL, AMBIGUOUS };
 
-struct PnpOptions
-{
+struct PnpOptions {
   double max_rms_px = 2.0;
   double ambiguity_margin_px = 0.25;
   // Optional, independent outward face-normal observation in the camera frame.
@@ -28,8 +23,7 @@ struct PnpOptions
   double normal_up_tolerance = 0.13;
 };
 
-struct PnpResult
-{
+struct PnpResult {
   PnpStatus status = PnpStatus::INVALID_GEOMETRY;
   cv::Vec3d rotation;
   cv::Vec3d translation;
@@ -39,8 +33,7 @@ struct PnpResult
 // All object points lie in Z=0. Point order is TL, TR, BR, BL when viewed
 // from the visible side; the outward face normal is object -Z.
 PnpResult EstimatePlanarPnp(const std::array<cv::Point3d, 4>& object,
-                           const std::array<cv::Point2d, 4>& pixels,
-                           const CameraIntrinsics& intrinsics,
-                           const PnpOptions& options = {});
+                            const std::array<cv::Point2d, 4>& pixels,
+                            const CameraIntrinsics& intrinsics, const PnpOptions& options = {});
 
 }  // namespace radar

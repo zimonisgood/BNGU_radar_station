@@ -25,23 +25,20 @@
 #include <pcl/filters/crop_box.h>
 #include <pcl_conversions/pcl_conversions.h>
 
-class RoiFilterNode : public rclcpp::Node
-{
-public:
-  RoiFilterNode()
-  : Node("roi_filter")
-  {
+class RoiFilterNode : public rclcpp::Node {
+ public:
+  RoiFilterNode() : Node("roi_filter") {
     // ---- 可配置参数(边界单位均为:米)----
-    input_topic_  = this->declare_parameter<std::string>("input_topic", "/livox/lidar");
+    input_topic_ = this->declare_parameter<std::string>("input_topic", "/livox/lidar");
     output_topic_ = this->declare_parameter<std::string>("output_topic", "/preprocess/roi");
 
     device_time_ = declare_parameter<bool>("device_time", false);
     x_min_ = this->declare_parameter<double>("x_min", -10.0);
-    x_max_ = this->declare_parameter<double>("x_max",  10.0);
+    x_max_ = this->declare_parameter<double>("x_max", 10.0);
     y_min_ = this->declare_parameter<double>("y_min", -10.0);
-    y_max_ = this->declare_parameter<double>("y_max",  10.0);
-    z_min_ = this->declare_parameter<double>("z_min",  -2.0);
-    z_max_ = this->declare_parameter<double>("z_max",   2.0);
+    y_max_ = this->declare_parameter<double>("y_max", 10.0);
+    z_min_ = this->declare_parameter<double>("z_min", -2.0);
+    z_max_ = this->declare_parameter<double>("z_max", 2.0);
 
     if (!(x_min_ <= x_max_ && y_min_ <= y_max_ && z_min_ <= z_max_)) {
       throw std::invalid_argument("invalid ROI bounds");
@@ -54,20 +51,17 @@ public:
 
     pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(output_topic_, qos);
     sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
-      input_topic_, qos,
-      std::bind(&RoiFilterNode::cloudCallback, this, std::placeholders::_1));
+        input_topic_, qos, std::bind(&RoiFilterNode::cloudCallback, this, std::placeholders::_1));
 
-    RCLCPP_INFO(
-      this->get_logger(),
-      "ROI filter 已启动: 订阅=%s 发布=%s | x[%.2f, %.2f] y[%.2f, %.2f] z[%.2f, %.2f] (m) negative=%s",
-      input_topic_.c_str(), output_topic_.c_str(),
-      x_min_, x_max_, y_min_, y_max_, z_min_, z_max_,
-      negative_ ? "true" : "false");
+    RCLCPP_INFO(this->get_logger(),
+                "ROI filter 已启动: 订阅=%s 发布=%s | x[%.2f, %.2f] y[%.2f, %.2f] z[%.2f, %.2f] "
+                "(m) negative=%s",
+                input_topic_.c_str(), output_topic_.c_str(), x_min_, x_max_, y_min_, y_max_, z_min_,
+                z_max_, negative_ ? "true" : "false");
   }
 
-private:
-  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
-  {
+ private:
+  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {
     auto header = msg->header;
     if (device_time_) {
       // 未同步的设备使用开机时间。首帧对齐 ROS 时钟，保留采样间隔和重复帧。
@@ -94,10 +88,10 @@ private:
     pcl::PointCloud<pcl::PointXYZI> roi;
     pcl::CropBox<pcl::PointXYZI> crop;
     crop.setInputCloud(cloud);
-    crop.setMin(Eigen::Vector4f(
-      static_cast<float>(x_min_), static_cast<float>(y_min_), static_cast<float>(z_min_), 1.0f));
-    crop.setMax(Eigen::Vector4f(
-      static_cast<float>(x_max_), static_cast<float>(y_max_), static_cast<float>(z_max_), 1.0f));
+    crop.setMin(Eigen::Vector4f(static_cast<float>(x_min_), static_cast<float>(y_min_),
+                                static_cast<float>(z_min_), 1.0f));
+    crop.setMax(Eigen::Vector4f(static_cast<float>(x_max_), static_cast<float>(y_max_),
+                                static_cast<float>(z_max_), 1.0f));
     crop.setNegative(negative_);
     crop.filter(roi);
 
@@ -105,9 +99,7 @@ private:
     out.header = header;
     pub_->publish(out);
 
-    RCLCPP_DEBUG(
-      this->get_logger(), "原始点数: %zu -> ROI 点数: %zu",
-      cloud->size(), roi.size());
+    RCLCPP_DEBUG(this->get_logger(), "原始点数: %zu -> ROI 点数: %zu", cloud->size(), roi.size());
   }
 
   std::string input_topic_;
@@ -122,8 +114,7 @@ private:
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_;
 };
 
-int main(int argc, char ** argv)
-{
+int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<RoiFilterNode>());
   rclcpp::shutdown();

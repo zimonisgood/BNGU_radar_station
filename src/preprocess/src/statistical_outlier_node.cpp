@@ -25,13 +25,10 @@
 #include <pcl/filters/statistical_outlier_removal.h>
 #include <pcl_conversions/pcl_conversions.h>
 
-class StatisticalOutlierNode : public rclcpp::Node
-{
-public:
-  StatisticalOutlierNode()
-  : Node("statistical_outlier")
-  {
-    input_topic_  = this->declare_parameter<std::string>("input_topic", "/preprocess/valid");
+class StatisticalOutlierNode : public rclcpp::Node {
+ public:
+  StatisticalOutlierNode() : Node("statistical_outlier") {
+    input_topic_ = this->declare_parameter<std::string>("input_topic", "/preprocess/valid");
     output_topic_ = this->declare_parameter<std::string>("output_topic", "/preprocess/output");
 
     // 用于估计平均距离的邻居点个数(越大越平滑,但更耗时)
@@ -48,19 +45,18 @@ public:
     const rclcpp::QoS qos = rclcpp::QoS(10);
     pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(output_topic_, qos);
     sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
-      input_topic_, qos,
-      std::bind(&StatisticalOutlierNode::cloudCallback, this, std::placeholders::_1));
+        input_topic_, qos,
+        std::bind(&StatisticalOutlierNode::cloudCallback, this, std::placeholders::_1));
 
     RCLCPP_INFO(
-      this->get_logger(),
-      "统计离群点去除已启动: 订阅=%s 发布=%s | mean_k=%d stddev_mul_thresh=%.2f negative=%s",
-      input_topic_.c_str(), output_topic_.c_str(),
-      mean_k_, stddev_mul_thresh_, negative_ ? "true" : "false");
+        this->get_logger(),
+        "统计离群点去除已启动: 订阅=%s 发布=%s | mean_k=%d stddev_mul_thresh=%.2f negative=%s",
+        input_topic_.c_str(), output_topic_.c_str(), mean_k_, stddev_mul_thresh_,
+        negative_ ? "true" : "false");
   }
 
-private:
-  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
-  {
+ private:
+  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {
     if (msg->width == 0 || msg->height == 0) {
       pub_->publish(*msg);
       return;
@@ -71,7 +67,8 @@ private:
     // 样本不足两个时无法估计方差，按无离群点处理。
     pcl::PointCloud<pcl::PointXYZI> filtered;
     if (cloud->size() < 2) {
-      if (negative_) cloud->clear();
+      if (negative_)
+        cloud->clear();
       publish(*cloud, msg->header);
       return;
     }
@@ -85,8 +82,7 @@ private:
     publish(filtered, msg->header);
   }
 
-  void publish(const pcl::PointCloud<pcl::PointXYZI> & cloud, const std_msgs::msg::Header & header)
-  {
+  void publish(const pcl::PointCloud<pcl::PointXYZI>& cloud, const std_msgs::msg::Header& header) {
     sensor_msgs::msg::PointCloud2 out;
     pcl::toROSMsg(cloud, out);
     out.header = header;
@@ -103,8 +99,7 @@ private:
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_;
 };
 
-int main(int argc, char ** argv)
-{
+int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<StatisticalOutlierNode>());
   rclcpp::shutdown();

@@ -21,30 +21,24 @@
 #include <pcl/filters/filter.h>  // removeNaNFromPointCloud
 #include <pcl_conversions/pcl_conversions.h>
 
-class InvalidRemovalNode : public rclcpp::Node
-{
-public:
-  InvalidRemovalNode()
-  : Node("invalid_removal")
-  {
-    input_topic_  = this->declare_parameter<std::string>("input_topic", "/preprocess/roi");
+class InvalidRemovalNode : public rclcpp::Node {
+ public:
+  InvalidRemovalNode() : Node("invalid_removal") {
+    input_topic_ = this->declare_parameter<std::string>("input_topic", "/preprocess/roi");
     output_topic_ = this->declare_parameter<std::string>("output_topic", "/preprocess/valid");
 
     const rclcpp::QoS qos = rclcpp::QoS(10);
     pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(output_topic_, qos);
     sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
-      input_topic_, qos,
-      std::bind(&InvalidRemovalNode::cloudCallback, this, std::placeholders::_1));
+        input_topic_, qos,
+        std::bind(&InvalidRemovalNode::cloudCallback, this, std::placeholders::_1));
 
-    RCLCPP_INFO(
-      this->get_logger(),
-      "无效点去除已启动: 订阅=%s 发布=%s (去除 NaN/Inf)",
-      input_topic_.c_str(), output_topic_.c_str());
+    RCLCPP_INFO(this->get_logger(), "无效点去除已启动: 订阅=%s 发布=%s (去除 NaN/Inf)",
+                input_topic_.c_str(), output_topic_.c_str());
   }
 
-private:
-  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
-  {
+ private:
+  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {
     if (msg->width == 0 || msg->height == 0) {
       pub_->publish(*msg);
       return;
@@ -64,9 +58,7 @@ private:
     out.header = msg->header;
     pub_->publish(out);
 
-    RCLCPP_DEBUG(
-      this->get_logger(), "输入点数: %zu -> 有效点数: %zu",
-      cloud.size(), valid.size());
+    RCLCPP_DEBUG(this->get_logger(), "输入点数: %zu -> 有效点数: %zu", cloud.size(), valid.size());
   }
 
   std::string input_topic_;
@@ -76,8 +68,7 @@ private:
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_;
 };
 
-int main(int argc, char ** argv)
-{
+int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<InvalidRemovalNode>());
   rclcpp::shutdown();

@@ -14,17 +14,18 @@ namespace radar {
 namespace {
 
 // Hikvision PixelType.h common values (same as Python hik_camera.image_control)
-constexpr unsigned int kMono8 = 0x01080001;       // 17301505
-constexpr unsigned int kBayerRG8 = 0x01080009;    // 17301513
-constexpr unsigned int kBayerGB8 = 0x0108000A;    // 17301514
-constexpr unsigned int kBayerGR8 = 0x01080008;    // 17301512
-constexpr unsigned int kBayerBG8 = 0x0108000B;    // 17301515
-constexpr unsigned int kRGB8 = 0x02180014;        // 35127316
-constexpr unsigned int kBGR8 = 0x02180015;        // 35127317
-constexpr unsigned int kYUV422_YUYV = 0x0210003B; // 34603039 (approx / legacy)
+constexpr unsigned int kMono8 = 0x01080001;        // 17301505
+constexpr unsigned int kBayerRG8 = 0x01080009;     // 17301513
+constexpr unsigned int kBayerGB8 = 0x0108000A;     // 17301514
+constexpr unsigned int kBayerGR8 = 0x01080008;     // 17301512
+constexpr unsigned int kBayerBG8 = 0x0108000B;     // 17301515
+constexpr unsigned int kRGB8 = 0x02180014;         // 35127316
+constexpr unsigned int kBGR8 = 0x02180015;         // 35127317
+constexpr unsigned int kYUV422_YUYV = 0x0210003B;  // 34603039 (approx / legacy)
 
 std::string SerialOf(MV_CC_DEVICE_INFO* info) {
-  if (!info) return {};
+  if (!info)
+    return {};
   char buf[64] = {0};
   if (info->nTLayerType == MV_GIGE_DEVICE) {
     std::memcpy(buf, info->SpecialInfo.stGigEInfo.chSerialNumber,
@@ -37,10 +38,13 @@ std::string SerialOf(MV_CC_DEVICE_INFO* info) {
 }
 
 int SelectIdx(MV_CC_DEVICE_INFO_LIST& list, const std::string& want) {
-  if (!list.nDeviceNum) return -1;
-  if (want.empty()) return 0;
+  if (!list.nDeviceNum)
+    return -1;
+  if (want.empty())
+    return 0;
   for (unsigned i = 0; i < list.nDeviceNum; ++i) {
-    if (SerialOf(list.pDeviceInfo[i]) == want) return static_cast<int>(i);
+    if (SerialOf(list.pDeviceInfo[i]) == want)
+      return static_cast<int>(i);
   }
   return -1;
 }
@@ -48,12 +52,16 @@ int SelectIdx(MV_CC_DEVICE_INFO_LIST& list, const std::string& want) {
 }  // namespace
 
 HikCamera::HikCamera(std::string serial, double exposure_us, double gain)
-    : serial_(std::move(serial)), exposure_us_(exposure_us), gain_(gain) {}
+    : serial_(std::move(serial)), exposure_us_(exposure_us), gain_(gain) {
+}
 
-HikCamera::~HikCamera() { Stop(); }
+HikCamera::~HikCamera() {
+  Stop();
+}
 
 bool HikCamera::Start() {
-  if (worker_.joinable() || !OpenDevice()) return false;
+  if (worker_.joinable() || !OpenDevice())
+    return false;
   running_.store(true);
   worker_ = std::thread([this] { Loop(); });
   return true;
@@ -73,7 +81,8 @@ void HikCamera::Stop() {
 
 bool HikCamera::GetLatest(cv::Mat& out_bgr) {
   std::lock_guard<std::mutex> lk(mu_);
-  if (latest_.empty()) return false;
+  if (latest_.empty())
+    return false;
   out_bgr = std::move(latest_);
   return true;
 }
@@ -82,7 +91,8 @@ bool HikCamera::OpenDevice() {
   // MVS 4.x 官方要求：枚举前先 Initialize（可重复调用）
   int ret = MV_CC_Initialize();
   if (ret != MV_OK) {
-    std::cerr << "[HikCamera] MV_CC_Initialize failed ret=0x" << std::hex << ret << std::dec << "\n";
+    std::cerr << "[HikCamera] MV_CC_Initialize failed ret=0x" << std::hex << ret << std::dec
+              << "\n";
     return false;
   }
 
@@ -111,7 +121,8 @@ bool HikCamera::OpenDevice() {
     std::cerr << "[HikCamera] serial not found: '" << serial_ << "'\n";
     return false;
   }
-  std::cout << "[HikCamera] open index=" << idx << " serial=" << SerialOf(list.pDeviceInfo[idx]) << "\n";
+  std::cout << "[HikCamera] open index=" << idx << " serial=" << SerialOf(list.pDeviceInfo[idx])
+            << "\n";
 
   ret = MV_CC_CreateHandle(&handle_, list.pDeviceInfo[idx]);
   if (ret != MV_OK) {
@@ -129,9 +140,11 @@ bool HikCamera::OpenDevice() {
 
   // 曝光/增益失败不致命（部分机型节点名不同）
   ret = MV_CC_SetFloatValue(handle_, "ExposureTime", static_cast<float>(exposure_us_));
-  if (ret != MV_OK) std::cerr << "[HikCamera] set ExposureTime warn 0x" << std::hex << ret << std::dec << "\n";
+  if (ret != MV_OK)
+    std::cerr << "[HikCamera] set ExposureTime warn 0x" << std::hex << ret << std::dec << "\n";
   ret = MV_CC_SetFloatValue(handle_, "Gain", static_cast<float>(gain_));
-  if (ret != MV_OK) std::cerr << "[HikCamera] set Gain warn 0x" << std::hex << ret << std::dec << "\n";
+  if (ret != MV_OK)
+    std::cerr << "[HikCamera] set Gain warn 0x" << std::hex << ret << std::dec << "\n";
 
   MVCC_INTVALUE_EX payload{};
   ret = MV_CC_GetIntValueEx(handle_, "PayloadSize", &payload);
@@ -154,7 +167,6 @@ bool HikCamera::OpenDevice() {
 
 void HikCamera::CloseDevice() {
   if (handle_) {
-
     MV_CC_CloseDevice(handle_);
     MV_CC_DestroyHandle(handle_);
     handle_ = nullptr;
@@ -222,15 +234,19 @@ void HikCamera::Loop() {
     std::memset(&info, 0, sizeof(info));
     // 短超时，便于响应 Stop()
     const int ret = MV_CC_GetOneFrameTimeout(handle_, buf.data(), payload_size_, &info, 200);
-    if (ret != MV_OK) continue;
-    if (!running_.load()) break;
+    if (ret != MV_OK)
+      continue;
+    if (!running_.load())
+      break;
 
-    cv::Mat f = ConvertFrame(buf.data(), static_cast<int>(info.nWidth), static_cast<int>(info.nHeight),
-                             static_cast<unsigned int>(info.enPixelType));
+    cv::Mat f =
+        ConvertFrame(buf.data(), static_cast<int>(info.nWidth), static_cast<int>(info.nHeight),
+                     static_cast<unsigned int>(info.enPixelType));
     if (f.empty()) {
       if (unsupported_logs < 5) {
-        std::cerr << "[HikCamera] unsupported pixelType=0x" << std::hex << info.enPixelType << std::dec
-                  << " (" << info.enPixelType << ") size=" << info.nWidth << "x" << info.nHeight << "\n";
+        std::cerr << "[HikCamera] unsupported pixelType=0x" << std::hex << info.enPixelType
+                  << std::dec << " (" << info.enPixelType << ") size=" << info.nWidth << "x"
+                  << info.nHeight << "\n";
         ++unsupported_logs;
       }
       continue;

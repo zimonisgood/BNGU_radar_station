@@ -15,7 +15,8 @@ int main(int argc, char** argv) {
     std::cerr << "config: " << err << "\n";
     return 1;
   }
-  if (argc > 2) cfg.camera_mode = argv[2];
+  if (argc > 2)
+    cfg.camera_mode = argv[2];
   cfg.show_ui = true;
 
   auto src = radar::CreateFrameSource(cfg, &err);
@@ -30,26 +31,29 @@ int main(int argc, char** argv) {
   while (true) {
     cv::Mat frame;
     if (!src->GetLatest(frame) || frame.empty()) {
-      if (src->Finished()) break;
+      if (src->Finished())
+        break;
       ++empty_rounds;
       if (empty_rounds == 50) {
         std::cerr << "[hik_viewer] still waiting for frames... "
                      "(check pixel format logs / MVS Client not occupying camera)\n";
       }
       const int key = cv::waitKey(10);
-      if (key == 27) break;
+      if (key == 27)
+        break;
       continue;
     }
     empty_rounds = 0;
     cv::imshow("hik_viewer", frame);
     const int key = cv::waitKey(1);
-    if (key == 27) break;
+    if (key == 27)
+      break;
 
     static int shown = 0;
     if (++shown == 1) {
-      const auto ms =
-          std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0)
-              .count();
+      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - t0)
+                          .count();
       std::cout << "[hik_viewer] first frame " << frame.cols << "x" << frame.rows << " after " << ms
                 << " ms\n";
     }

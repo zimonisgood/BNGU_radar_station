@@ -32,16 +32,13 @@
 #include <pcl/segmentation/extract_clusters.h>
 #include <pcl_conversions/pcl_conversions.h>
 
-class EuclideanClusterNode : public rclcpp::Node
-{
-public:
-  EuclideanClusterNode()
-  : Node("euclidean_cluster")
-  {
-    input_topic_  = this->declare_parameter<std::string>("input_topic", "/preprocess/output");
+class EuclideanClusterNode : public rclcpp::Node {
+ public:
+  EuclideanClusterNode() : Node("euclidean_cluster") {
+    input_topic_ = this->declare_parameter<std::string>("input_topic", "/preprocess/output");
     output_topic_ = this->declare_parameter<std::string>("output_topic", "/segment/clusters");
-    cluster_array_topic_ = this->declare_parameter<std::string>(
-      "cluster_array_topic", "/segment/cluster_array");
+    cluster_array_topic_ =
+        this->declare_parameter<std::string>("cluster_array_topic", "/segment/cluster_array");
 
     // 聚类可通过相邻点传递连接，此值是邻域半径（米）。
     cluster_tolerance_ = this->declare_parameter<double>("cluster_tolerance", 1.0);
@@ -52,45 +49,38 @@ public:
     log_cluster_centers_ = this->declare_parameter<bool>("log_cluster_centers", false);
 
     if (!std::isfinite(cluster_tolerance_) || cluster_tolerance_ <= 0.0) {
-      RCLCPP_ERROR(
-        this->get_logger(), "cluster_tolerance 必须大于 0，当前值: %.3f",
-        cluster_tolerance_);
+      RCLCPP_ERROR(this->get_logger(), "cluster_tolerance 必须大于 0，当前值: %.3f",
+                   cluster_tolerance_);
       throw std::invalid_argument("cluster_tolerance must be > 0");
     }
     if (min_cluster_size_ < 0) {
-      RCLCPP_ERROR(
-        this->get_logger(), "min_cluster_size 不能为负，当前值: %d",
-        min_cluster_size_);
+      RCLCPP_ERROR(this->get_logger(), "min_cluster_size 不能为负，当前值: %d", min_cluster_size_);
       throw std::invalid_argument("min_cluster_size must be >= 0");
     }
     if (max_cluster_size_ < min_cluster_size_) {
-      RCLCPP_ERROR(
-        this->get_logger(),
-        "max_cluster_size(%d) 必须 >= min_cluster_size(%d)",
-        max_cluster_size_, min_cluster_size_);
+      RCLCPP_ERROR(this->get_logger(), "max_cluster_size(%d) 必须 >= min_cluster_size(%d)",
+                   max_cluster_size_, min_cluster_size_);
       throw std::invalid_argument("max_cluster_size must be >= min_cluster_size");
     }
 
     const rclcpp::QoS qos = rclcpp::QoS(10);
     pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(output_topic_, qos);
     cluster_array_pub_ =
-      this->create_publisher<radar_interfaces::msg::ClusterArray>(
-      cluster_array_topic_, qos);
+        this->create_publisher<radar_interfaces::msg::ClusterArray>(cluster_array_topic_, qos);
     sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
-      input_topic_, qos,
-      std::bind(&EuclideanClusterNode::cloudCallback, this, std::placeholders::_1));
+        input_topic_, qos,
+        std::bind(&EuclideanClusterNode::cloudCallback, this, std::placeholders::_1));
 
-    RCLCPP_INFO(
-      this->get_logger(),
-      "欧式聚类已启动: 订阅=%s 发布=%s 聚类数组=%s | tolerance=%.3fm size=[%d, %d] log_centers=%s",
-      input_topic_.c_str(), output_topic_.c_str(), cluster_array_topic_.c_str(),
-      cluster_tolerance_, min_cluster_size_, max_cluster_size_,
-      log_cluster_centers_ ? "true" : "false");
+    RCLCPP_INFO(this->get_logger(),
+                "欧式聚类已启动: 订阅=%s 发布=%s 聚类数组=%s | tolerance=%.3fm size=[%d, %d] "
+                "log_centers=%s",
+                input_topic_.c_str(), output_topic_.c_str(), cluster_array_topic_.c_str(),
+                cluster_tolerance_, min_cluster_size_, max_cluster_size_,
+                log_cluster_centers_ ? "true" : "false");
   }
 
-private:
-  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
-  {
+ private:
+  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {
     // 空帧先于 fromROSMsg 判断:避免 PCL 打印 "No data to copy"，
     // 同时保证下游每帧都能收到消息(空云也发)。
     if (msg->data.empty() || msg->width == 0 || msg->height == 0) {
@@ -113,16 +103,15 @@ private:
     ec.extract(clusters);
 
     std::size_t max_cluster_points = 0;
-    for (const auto & cluster : clusters) {
+    for (const auto& cluster : clusters) {
       max_cluster_points = std::max(max_cluster_points, cluster.indices.size());
     }
 
     if (log_cluster_centers_ && clusters.empty()) {
-      RCLCPP_INFO(
-        this->get_logger(), "frame %d.%09u [%s]: 0 clusters",
-        static_cast<int>(msg->header.stamp.sec),
-        static_cast<unsigned int>(msg->header.stamp.nanosec),
-        msg->header.frame_id.c_str());
+      RCLCPP_INFO(this->get_logger(), "frame %d.%09u [%s]: 0 clusters",
+                  static_cast<int>(msg->header.stamp.sec),
+                  static_cast<unsigned int>(msg->header.stamp.nanosec),
+                  msg->header.frame_id.c_str());
     }
 
     // 同时生成结构化 ClusterArray，供 tracking 使用。
@@ -153,7 +142,7 @@ private:
 
       const float label = static_cast<float>(i + 1);
       for (const int idx : clusters[i].indices) {
-        const pcl::PointXYZI & p = (*cloud)[idx];
+        const pcl::PointXYZI& p = (*cloud)[idx];
         min_x = std::min(min_x, p.x);
         min_y = std::min(min_y, p.y);
         min_z = std::min(min_z, p.z);
@@ -198,14 +187,12 @@ private:
       cluster_array.clusters.push_back(cluster);
 
       if (log_cluster_centers_) {
-        RCLCPP_INFO(
-          this->get_logger(),
-          "frame %d.%09u [%s] cluster %zu: points=%zu center=(%.3f, %.3f, %.3f)",
-          static_cast<int>(msg->header.stamp.sec),
-          static_cast<unsigned int>(msg->header.stamp.nanosec),
-          msg->header.frame_id.c_str(),
-          i + 1, clusters[i].indices.size(),
-          centroid[0], centroid[1], centroid[2]);
+        RCLCPP_INFO(this->get_logger(),
+                    "frame %d.%09u [%s] cluster %zu: points=%zu center=(%.3f, %.3f, %.3f)",
+                    static_cast<int>(msg->header.stamp.sec),
+                    static_cast<unsigned int>(msg->header.stamp.nanosec),
+                    msg->header.frame_id.c_str(), i + 1, clusters[i].indices.size(), centroid[0],
+                    centroid[1], centroid[2]);
       }
     }
     cluster_array_pub_->publish(cluster_array);
@@ -218,10 +205,9 @@ private:
     out.header = msg->header;
     pub_->publish(out);
 
-    RCLCPP_INFO_THROTTLE(
-      this->get_logger(), *this->get_clock(), 2000,
-      "聚类: 输入 %zu 点 -> %zu 个簇, 最大簇 %zu 点, 输出 %zu 点",
-      cloud->size(), clusters.size(), max_cluster_points, labeled.size());
+    RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+                         "聚类: 输入 %zu 点 -> %zu 个簇, 最大簇 %zu 点, 输出 %zu 点", cloud->size(),
+                         clusters.size(), max_cluster_points, labeled.size());
   }
 
   std::string input_topic_;
@@ -237,15 +223,13 @@ private:
   rclcpp::Publisher<radar_interfaces::msg::ClusterArray>::SharedPtr cluster_array_pub_;
 };
 
-int main(int argc, char ** argv)
-{
+int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   try {
     auto node = std::make_shared<EuclideanClusterNode>();
     rclcpp::spin(node);
-  } catch (const std::exception & e) {
-    RCLCPP_FATAL(
-      rclcpp::get_logger("euclidean_cluster"), "节点异常退出: %s", e.what());
+  } catch (const std::exception& e) {
+    RCLCPP_FATAL(rclcpp::get_logger("euclidean_cluster"), "节点异常退出: %s", e.what());
     rclcpp::shutdown();
     return 1;
   }

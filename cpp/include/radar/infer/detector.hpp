@@ -17,10 +17,12 @@ struct LetterboxInfo {
   int new_unpad_w = 0, new_unpad_h = 0;
   int out_w = 640, out_h = 640;
 };
-cv::Mat Letterbox(const cv::Mat& bgr, int new_shape, LetterboxInfo& info, bool auto_mode = false, int stride = 32);
-void ScaleBoxes(const LetterboxInfo& info, const cv::Size& orig, std::vector<cv::Rect2f>& boxes_xyxy);
-std::vector<Detection> NmsYoloV5(const float* pred, int num_pred, int num_attrs,
-                                 float conf_thres, float iou_thres, int max_det,
+cv::Mat Letterbox(const cv::Mat& bgr, int new_shape, LetterboxInfo& info, bool auto_mode = false,
+                  int stride = 32);
+void ScaleBoxes(const LetterboxInfo& info, const cv::Size& orig,
+                std::vector<cv::Rect2f>& boxes_xyxy);
+std::vector<Detection> NmsYoloV5(const float* pred, int num_pred, int num_attrs, float conf_thres,
+                                 float iou_thres, int max_det,
                                  const std::vector<std::string>& names, const LetterboxInfo& lb,
                                  const cv::Size& orig);
 class Detector {
