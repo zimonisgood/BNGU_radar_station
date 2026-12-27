@@ -17,6 +17,7 @@ usage() {
   target    查看最终主目标
 
 sim/replay/hardware 选项（默认：Foxglove 开，RViz 和 Gazebo 窗口关）:
+  --moving                     从东侧出生区进行轮驱路线仿真（仅 sim）
   --foxglove / --no-foxglove    打开或关闭 Foxglove bridge
   --rviz / --no-rviz            打开或关闭 RViz
   --gazebo / --no-gazebo        打开或关闭 Gazebo 窗口（仅 sim）
@@ -49,10 +50,15 @@ use_rviz=0
 use_gazebo=0
 foxglove_port=''
 foxglove_address=''
+field_targets='robots'
 
 if [[ $mode == sim || $mode == replay || $mode == hardware ]]; then
     while [[ $# -gt 0 ]]; do
         case "$1" in
+            --moving)
+                if [[ $mode != sim ]]; then echo '--moving 仅用于 sim' >&2; exit 2; fi
+                field_targets=moving
+                ;;
             --foxglove) use_foxglove=1 ;;
             --no-foxglove) use_foxglove=0 ;;
             --rviz) use_rviz=1 ;;
@@ -105,7 +111,7 @@ as_bool() {
 
 launch_args=("mode:=$mode" "rviz:=$(as_bool "$use_rviz")" "foxglove:=$(as_bool "$use_foxglove")")
 if [[ $mode == sim ]]; then
-    launch_args+=("gui:=$(as_bool "$use_gazebo")")
+    launch_args+=("gui:=$(as_bool "$use_gazebo")" "field_targets:=$field_targets")
 fi
 if [[ -n $foxglove_port ]]; then
     launch_args+=("foxglove_port:=$foxglove_port")
@@ -118,7 +124,7 @@ print_foxglove_hint() {
     if [[ $use_foxglove -eq 1 ]]; then
         local port="${foxglove_port:-8765}"
         local address="${foxglove_address:-127.0.0.1}"
-        echo "Foxglove 已开启：ws://${address}:${port}，导入 docs/foxglove_camera_layout.json 看带框和 PnP 的相机画面。"
+        echo "Foxglove 已开启：ws://${address}:${port}，导入 docs/foxglove_pipeline_layout.json 看相机、雷达和融合结果。"
     fi
 }
 

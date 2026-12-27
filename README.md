@@ -16,7 +16,7 @@
 
 这条命令启动无界面的 Gazebo 仿真、雷达和相机程序，并打开 Foxglove bridge（`ws://127.0.0.1:8765`）。默认**不打开** Gazebo 窗口和 RViz 窗口。终端会继续打印文字，这是正常的，**先别关它**。
 
-打开 Foxglove Studio，点击 **Open connection**，选择 **Foxglove WebSocket**，地址填 `ws://127.0.0.1:8765`；再在左侧 Layouts 面板导入 `docs/foxglove_camera_layout.json`。连接后 Image 面板显示相机帧：绿色框是车体，红/蓝框是装甲并标着车号和置信度（如 `R3 92%`），框旁是 PnP 结果。
+打开 Foxglove Studio，点击 **Open connection**，选择 **Foxglove WebSocket**，地址填 `ws://127.0.0.1:8765`；再在左侧 Layouts 面板导入 `docs/foxglove_pipeline_layout.json`。连接后左侧 3D 面板显示点云和各路坐标，右侧 Image 面板显示相机帧：绿色框是车体，红/蓝框是装甲并标着车号和置信度（如 `R3 92%`），框旁是 PnP 结果。
 
 需要窗口时再按需添加（默认都不打开）：
 
@@ -150,3 +150,29 @@ python3 scripts/restore_assets.py all
 脚本从 Git 历史快照 `3340611` 取回资产，逐个核对内容，只补缺失文件。若本地文件有改动，脚本会停止并保留原件。无需 Git LFS。大文件已移出当前版本，旧提交仍占用克隆空间。
 
 只运行 Gazebo 时把 `all` 换成 `models`，恢复 ONNX 和 PT 权重。录包回放需要分别恢复 `bags` 和 `pcd`。单独使用 `engines` 可取回原 TensorRT 引擎，跨 GPU 或 TensorRT 版本时可能需要重新生成。以后新增的录制和模型请单独备份，历史快照不包含新文件。
+
+
+## 看雷达、相机和融合的坐标
+
+启动仿真后，Foxglove 连接 `ws://127.0.0.1:8765`，导入 `docs/foxglove_pipeline_layout.json`。
+
+- 青色是雷达轨迹，标签显示轨迹 ID、状态和 field 坐标，单位为米。
+- 橙色是融合输出，标签带相机关联出的车号。
+- 绿色是仲裁选中的主目标。
+- 白色是动态 R3 的 Gazebo 真值，供对照。COASTING 标记半透明，过期数据自动清除。
+- 相机面板显示检测框和 PnP 状态。PnP 有双解或不满足安装约束时显示失败原因及候选，候选坐标应结合状态查看。
+- 原始消息面板可以展开每辆车的位置、速度和有效性。
+
+相机地面定位使用 2027 场地碰撞网格做射线求交。PnP 的 XYZ 是相机光学坐标下的装甲中心，地面定位和雷达 XYZ 使用 field 坐标，两者参考点不同。
+
+## 看轮子驱动的车辆
+
+在新终端执行下面一行。
+
+```bash
+~/Documents/BNGU_radar_station/scripts/radar.sh sim --moving --gazebo
+```
+
+R3 从东侧起点按 `simulation/routes/east_spawn_route.json` 的路线行驶：沿中央岛东/南侧低地经南侧坡道上高台并停车，下坡后沿中央岛西侧通道北行，再经北侧坡道上北侧通路停车结束。R4 保留为静态对照。轮关节接收速度命令，车辆通过轮地接触运动；中途按 `stops` 停车再起步，3 秒无位移会报 `mode=stalled`。路线进度在 `/simulation/route_status`，实际车体位姿在 `/simulation/R3/odometry`，记录保存在 `build/wheel-route-域号-时间戳.jsonl`。
+
+2027 场地东、中央、西三块地面只由两段约 7 cm 高的波纹板连接，高于 RMUA19 约 5.6 cm 的底盘离地间隙，驶入会搁浅，因此路线全程留在东侧可通行地面。当前东侧起点按场地几何选择，尚待对照规则图确认正式出生区。

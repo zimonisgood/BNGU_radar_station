@@ -59,8 +59,8 @@ RawDetection armor_detection(const std::string& class_name) {
 TEST(ArmorPose, RecoversSyntheticRedAndBlueArmor) {
   for (const std::string cls : {"R3", "B4"}) {
     const cv::Mat image = render_armor(cls);
-    const auto estimates = estimate_armor_poses(
-        image, {armor_detection(cls)}, armor_geometry(), armor_options());
+    const auto estimates =
+        estimate_armor_poses(image, {armor_detection(cls)}, armor_geometry(), armor_options());
     ASSERT_EQ(estimates.size(), 1u);
     const auto& estimate = estimates.front();
     EXPECT_TRUE(estimate.has_corners);
@@ -80,15 +80,14 @@ TEST(ArmorPose, ReportsMissingPreconditionsWithoutSolving) {
   const cv::Mat image = render_armor("R3");
   auto geometry = armor_geometry();
   geometry.status = Status::NO_TF;
-  auto estimates =
-      estimate_armor_poses(image, {armor_detection("R3")}, geometry, armor_options());
+  auto estimates = estimate_armor_poses(image, {armor_detection("R3")}, geometry, armor_options());
   ASSERT_EQ(estimates.size(), 1u);
   EXPECT_FALSE(estimates.front().posed);
   EXPECT_FALSE(estimates.front().has_corners);
   EXPECT_NE(estimates.front().label.find("NO_TF"), std::string::npos);
 
-  estimates = estimate_armor_poses(image, {armor_detection("R9")}, armor_geometry(),
-                                   armor_options());
+  estimates =
+      estimate_armor_poses(image, {armor_detection("R9")}, armor_geometry(), armor_options());
   EXPECT_NE(estimates.front().label.find("unknown identity"), std::string::npos);
 
   auto options = armor_options();
@@ -107,8 +106,7 @@ TEST(DetectionView, DrawsBoxesIdentityAndPoseWithoutModifyingSource) {
   const cv::Mat original = image.clone();
   const auto detections = std::vector<RawDetection>{armor_detection("R3")};
   const std::vector<radar::Detection> cars{{"car", 0, {60, 50, 90, 70}, 0.87f}};
-  const auto poses =
-      estimate_armor_poses(image, detections, armor_geometry(), armor_options());
+  const auto poses = estimate_armor_poses(image, detections, armor_geometry(), armor_options());
   const cv::Mat view = draw_detection_view(image, cars, detections, {});
   ASSERT_EQ(view.size(), image.size());
   EXPECT_EQ(cv::norm(image, original, cv::NORM_INF), 0.0);
@@ -139,8 +137,7 @@ TEST(DetectionView, HandlesEmptyAndClippedInputs) {
   outside.box = {-20, -20, 10, 10};
   const std::vector<RawDetection> detections{outside};
   const std::vector<radar::Detection> cars{{"car", 0, {-50, -50, 10, 10}, 0.5f}};
-  const auto poses =
-      estimate_armor_poses(image, detections, armor_geometry(), armor_options());
+  const auto poses = estimate_armor_poses(image, detections, armor_geometry(), armor_options());
   const cv::Mat view = draw_detection_view(image, cars, detections, poses);
   EXPECT_EQ(view.size(), image.size());
   EXPECT_EQ(cv::norm(view, image, cv::NORM_INF), 0.0);
@@ -162,3 +159,14 @@ TEST(CameraOptions, RejectsInvalidPnpParameters) {
 
 }  // namespace
 }  // namespace camera
+
+TEST(ArmorPoseRegression, IgnoresDisconnectedRedBodyPixelAboveArmor) {
+  auto image = camera::render_armor("R3");
+  image.at<cv::Vec3b>(73, 94) = {0, 0, 255};
+  const auto result = camera::estimate_armor_poses(
+      image, {camera::armor_detection("R3")}, camera::armor_geometry(), camera::armor_options());
+  ASSERT_EQ(result.size(), 1u);
+  EXPECT_TRUE(result[0].has_corners);
+  EXPECT_EQ(result[0].status, radar::PnpStatus::OK);
+  EXPECT_DOUBLE_EQ(result[0].corners[0].y, 75);
+}

@@ -24,6 +24,9 @@
 | /tracking/tracks → /target/position | 跨帧轨迹和激光主目标 | 检查时间顺序和坐标系。COASTING 是短时预测，LOST 不参与选源 |
 | /camera/detections → /target/camera | 像素框、定位状态及单个相机候选 | CameraInfo、光学帧、成像时刻 TF、畸变设置及 /camera/diagnostics |
 | /camera/detection_image · /camera/detection_image/compressed | 与源相机帧同时间戳、同 frame_id 的标注帧：车体框、装甲框与车号、PnP 结果 | 是否有订阅者（未订阅时不生成）；PnP 参数见 camera_params.yaml |
+| /camera/pnp_diagnostics | 每帧 PnP 状态摘要：成功时含 optical_x/y/z_m、rms_px；失败时 level=1 并附原因。no physical solution 后的 candidate 是去掉安装角先验的探索解，仅供参考，不是定位输出 | 灯条端点、双解、重投影误差、CameraInfo/TF |
+| /visualization/lidar · fused · selected · truth | pipeline_view 将雷达轨迹、融合目标、仲裁主目标和 Gazebo R3 真值转换为 field 帧 MarkerArray，COASTING 半透明，过期自动删除，不反馈算法 | /tracking/tracks、/target/fused_array、/target/selected 消息时间戳和 frame_id |
+| /simulation/route_status · /simulation/R3/odometry | 轮驱仿真路线进度（waypoint、mode、位置）和 Gazebo 实测车体位姿 | route 文件、轮关节命令及 /simulation/R3/cmd_vel |
 | /target/fused_array、/target/fused | 关联成功后的机器人身份与位置 | /fusion/association，检查编号、时间差、像素和地面距离门限 |
 | /target/selected、/target/selected_array | 主目标与多目标集合 | /target/arbiter_status，检查超时、恢复等待和有效性 |
 
@@ -69,7 +72,7 @@ source build/verify/install/local_setup.bash
 
 跟踪和融合的指派测试共用 `tests/fixtures/assignment.csv`。C++ 优先最大化合法匹配数量，Python 为未匹配轨迹计入固定代价。最后一组用例保留了两种策略产生不同结果的情形。
 
-## Foxglove 查看标注相机帧
+## Foxglove 查看标注相机帧与三路坐标
 
 `scripts/radar.sh sim/replay/hardware` 默认只启动 Foxglove bridge，不打开 Gazebo 窗口和 RViz，监听 `ws://127.0.0.1:8765`。需要时用 `--gazebo`（仅 sim）、`--rviz`、`--no-foxglove`、`--foxglove-port`、`--foxglove-address` 调整；关闭 Foxglove Studio 不影响仿真和算法。也可直接用 launch 启动：
 
@@ -79,13 +82,32 @@ ros2 launch launch/radar_system.launch.py mode:=sim gui:=true rviz:=true
 ros2 launch camera camera_debug.launch.py foxglove:=true
 ```
 
-Foxglove Studio 连接 `ws://127.0.0.1:8765` 后导入 `docs/foxglove_camera_layout.json`，Image 面板订阅 `/camera/detection_image/compressed`。该话题只在有人订阅时编码 JPEG，时间戳与 `frame_id` 和同帧 `/camera/detections` 一致；`/camera/detection_image` 是同一画面的原始 bgr8。画面内容：
+Foxglove Studio 连接 `ws://127.0.0.1:8765` 后：
+
+- 导入 `docs/foxglove_camera_layout.json` 只查看标注相机帧，Image 面板订阅 `/camera/detection_image/compressed`。
+- 导入 `docs/foxglove_pipeline_layout.json` 同时查看三路结果：左侧 3D 面板在 field 帧显示彩色点云和 `/visualization/lidar`（青色雷达轨迹）、`/visualization/fused`（橙色融合输出）、`/visualization/selected`（绿色仲裁主目标）、`/visualization/truth`（白色 R3 Gazebo 真值）；右侧保留标注相机帧和原始消息面板。
+
+`/camera/detection_image/compressed` 只在有人订阅时编码 JPEG，时间戳与 `frame_id` 和同帧 `/camera/detections` 一致；`/camera/detection_image` 是同一画面的原始 bgr8。画面内容：
 
 - 绿色框为车体；红/蓝框为装甲，标签为车号和置信度（如 `R3 92%`）。
-- 装甲框旁的 `PnP ...` 为调试用平面 PnP：从装甲框内灯条像素提取四角，再解 IPPE；成功时显示相机光学系下的 x/y/z 和重投影 RMS，并画出重投影四边形与法向。失败时显示 `light bars not found`、`ambiguous`、`high residual` 或缺失的 CameraInfo/TF 状态。
+- 装甲框旁的 `PnP ...` 为调试用平面 PnP：从装甲框内灯条像素连通域提取四角，再解 IPPE；成功时显示相机光学系下的 x/y/z 和重投影 RMS，并画出重投影四边形与法向。失败时显示 `light bars not found`、`ambiguous`、`high residual` 或缺失的 CameraInfo/TF 状态；`no physical solution` 且带 `candidate Z=... (prior rejected)` 表示去掉安装角先验后的探索解仍不满足安装约束，不能当作定位结果。
 - 只有已知 `R#`/`B#` 车号的检测尝试 PnP；色靶或未知身份只画框。PnP 不参与 `/camera/detections` 与 `/target/camera` 的定位输出。
 - 默认 `pnp_armor_width_m: 0.1317`、`pnp_armor_height_m: 0.0588`、`pnp_expected_normal_up: 0.2588`（sin 15°）对应仿真西侧场景的 RMUA19 小装甲；实机更换装甲或安装倾角后须在 `src/camera/config/camera_params.yaml` 修改。
 
+相机地面定位在提供 `terrain_mesh` 参数时与 2027 场地碰撞 STL 做射线求交，不再使用固定 `ground_plane_z`；输出的 `field_position` 与雷达一样是 field 坐标，而 PnP 诊断里的 XYZ 是相机光学坐标下的装甲中心。
+
 远程电脑访问时把监听地址改为 `foxglove_address:=0.0.0.0`（仅限可信局域网）。
+
+## 轮驱路线仿真
+
+`scripts/radar.sh sim --moving` 使用 `field_targets:=moving` 生成 2027 西侧场景：R3 位于 `simulation/routes/east_spawn_route.json` 的 `start`，非静态并由 `gz-sim-diff-drive-system` 通过四个轮关节速度驱动（`/simulation/R3/cmd_vel`）；R4 保持 `static=true` 作静态对照。`simulation/wheel_route.py` 用 Gazebo 模型实测位姿做纯跟踪控制，按路线前进，在 `stops` 指定路点停车等待后继续，结束后停在终点并把 `/simulation/route_status` 标为 `mode=done`；3 秒内命令前进但位移不足 0.05 m 时进入 `mode=stalled`。逐帧位姿、偏航、进度、模式和四轮关节速度写入 `build/wheel-route-<域号>-<时间戳>.jsonl`。
+
+2027 场地碰撞网格中，东侧与中央区域只由 NE/SW 两段高约 7 cm 的波纹板连接，RMUA19 底盘离地约 5.6 cm，驶入会搁浅。因此当前路线全程留在东侧可通行地面（东侧低地、南侧坡道高台、北侧坡道与北侧通路），不穿越波纹连接段；起点仍按场地几何选为东侧候选出生点，正式出生区待对照规则图确认。
+
+跑完后可用下面的命令核对记录：要求最终 `mode=done`、无 `stalled`、四次停车时长与路线一致、单步位移无跳变、横向偏差有界，且四轮在车体移动时都有转速、轮子里程与车体路径长度接近。
+
+```bash
+/usr/bin/python3 simulation/check_wheel_route.py build/wheel-route-<域号>-<时间戳>.jsonl
+```
 
 裁判通信见[雷达站坐标上报](referee.md)，包含仿真预览、实机坐标标定和串口联调步骤。

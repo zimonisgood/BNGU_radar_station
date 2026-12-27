@@ -16,7 +16,7 @@ def configure(context):
     get = lambda name: LaunchConfiguration(name).perform(context)
     field_scenario = get("field_scenario").strip()
     targets = get("field_targets").strip().lower()
-    west = field_scenario and targets in ("robots", "west_empty")
+    west = field_scenario and targets in ("robots", "moving", "west_empty")
     env = {
         "ROS_DOMAIN_ID": get("ros_domain_id"),
         "ASSEMBLY_ROS_DOMAIN_ID": get("ros_domain_id"),
@@ -97,7 +97,7 @@ def configure(context):
                     raise RuntimeError(f"Field placement generator unavailable: {generator}")
                 subprocess.run(["/usr/bin/python3", str(generator), str(runtime / "station.json"),
                                 str(runtime), targets], check=True)
-            world_name = "robots" if targets == "robots" else "west"
+            world_name = "robots" if targets in ("robots", "moving") else "west"
         elif targets in ("single", "1"):
             world_name = "field_single_target"
         elif targets in ("camera", "color", "near"):
@@ -198,6 +198,9 @@ def configure(context):
                            "--frame-id", "world", "--child-frame-id", "field"],
                 parameters=[{"use_sim_time": True}], additional_env=env)
             processes.append(field_tf)
+        if targets == "moving" and get("start_gazebo") == "true":
+            processes.append(ExecuteProcess(cmd=["/usr/bin/python3", str(repo / "simulation/wheel_route.py")],
+                                            additional_env=gz_env, output="screen"))
         return [*processes, *nodes]
 
     if get("start_gazebo") == "true":

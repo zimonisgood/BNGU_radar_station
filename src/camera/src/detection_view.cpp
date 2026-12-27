@@ -57,14 +57,37 @@ bool extract_light_bar_corners(const cv::Mat& image, const RawDetection& detecti
   const cv::Rect box = detection.box & bounds;
   if (box.width < 4 || box.height < 4)
     return false;
-  const cv::Rect crop =
-      cv::Rect(box.x - kBoxPaddingPx, box.y - kBoxPaddingPx, box.width + 2 * kBoxPaddingPx,
-               box.height + 2 * kBoxPaddingPx) &
-      bounds;
+  const cv::Rect crop = cv::Rect(box.x - kBoxPaddingPx, box.y - kBoxPaddingPx,
+                                 box.width + 2 * kBoxPaddingPx, box.height + 2 * kBoxPaddingPx) &
+                        bounds;
   const int half = crop.width / 2;
   if (crop.width < 4 || crop.height < 4 || half < 2)
     return false;
   const bool red = detection.team != "B";
+  cv::Mat mask = cv::Mat::zeros(crop.size(), CV_8UC1);
+  for (int y = 0; y < crop.height; ++y) {
+    for (int x = 0; x < crop.width; ++x) {
+      const auto pixel = image.at<cv::Vec3b>(crop.y + y, crop.x + x);
+      const int score = red ? int(pixel[2]) - std::max(pixel[1], pixel[0])
+                            : int(pixel[0]) - std::max(pixel[1], pixel[2]);
+      mask.at<uchar>(y, x) = score > kMinColorDominance ? 255 : 0;
+    }
+  }
+  cv::Mat labels, stats, centroids;
+  const int count = cv::connectedComponentsWithStats(mask, labels, stats, centroids);
+  std::array<int, 2> bars{0, 0};
+  for (int label = 1; label < count; ++label) {
+    const int height = stats.at<int>(label, cv::CC_STAT_HEIGHT);
+    const int width = stats.at<int>(label, cv::CC_STAT_WIDTH);
+    if (height < 4 || height < width)
+      continue;
+    const int side = centroids.at<double>(label, 0) < half ? 0 : 1;
+    if (!bars[side] ||
+        stats.at<int>(label, cv::CC_STAT_AREA) > stats.at<int>(bars[side], cv::CC_STAT_AREA))
+      bars[side] = label;
+  }
+  if (!bars[0] || !bars[1])
+    return false;
   std::array<cv::Point2d, 4> result;
   for (int side = 0; side < 2; ++side) {
     const int x_begin = crop.x + (side == 0 ? 0 : half);
@@ -81,7 +104,7 @@ bool extract_light_bar_corners(const cv::Mat& image, const RawDetection& detecti
         const auto& pixel = row[x];
         const int score = red ? static_cast<int>(pixel[2]) - std::max(pixel[1], pixel[0])
                               : static_cast<int>(pixel[0]) - std::max(pixel[1], pixel[2]);
-        if (score <= kMinColorDominance)
+        if (labels.at<int>(y - crop.y, x - crop.x) != bars[side] || score <= kMinColorDominance)
           continue;
         row_weight += score;
         row_x += static_cast<double>(score) * x;
@@ -138,9 +161,8 @@ void build_reprojection_overlay(const std::array<cv::Point3d, 4>& object,
       finite = finite && std::isfinite(projected[i].x) && std::isfinite(projected[i].y);
       estimate->reprojected[i] = projected[i];
     }
-    finite = finite && std::isfinite(axis_projected[0].x) &&
-             std::isfinite(axis_projected[0].y) && std::isfinite(axis_projected[1].x) &&
-             std::isfinite(axis_projected[1].y);
+    finite = finite && std::isfinite(axis_projected[0].x) && std::isfinite(axis_projected[0].y) &&
+             std::isfinite(axis_projected[1].x) && std::isfinite(axis_projected[1].y);
     if (!finite)
       return;
     estimate->normal_start = axis_projected[0];
@@ -175,8 +197,7 @@ int draw_label(cv::Mat& image, const std::string& text, int x, int top, const cv
   const cv::Point origin(x, top + size.height);
   cv::putText(image, text, origin, cv::FONT_HERSHEY_SIMPLEX, scale, kOutline, thickness + 2,
               cv::LINE_AA);
-  cv::putText(image, text, origin, cv::FONT_HERSHEY_SIMPLEX, scale, color, thickness,
-              cv::LINE_AA);
+  cv::putText(image, text, origin, cv::FONT_HERSHEY_SIMPLEX, scale, color, thickness, cv::LINE_AA);
   return height;
 }
 
@@ -202,18 +223,17 @@ std::vector<ArmorPoseEstimate> estimate_armor_poses(const cv::Mat& image,
       estimate.has_corners = true;
       const double half_width = options.pnp_armor_width_m * 0.5;
       const double half_height = options.pnp_armor_height_m * 0.5;
-      const std::array<cv::Point3d, 4> object{
-          {{-half_width, -half_height, 0.0},
-           {half_width, -half_height, 0.0},
-           {half_width, half_height, 0.0},
-           {-half_width, half_height, 0.0}}};
+      const std::array<cv::Point3d, 4> object{{{-half_width, -half_height, 0.0},
+                                               {half_width, -half_height, 0.0},
+                                               {half_width, half_height, 0.0},
+                                               {-half_width, half_height, 0.0}}};
       radar::PnpOptions pnp;
       pnp.max_rms_px = options.pnp_max_rms_px;
       pnp.expected_normal_up = options.pnp_expected_normal_up;
       pnp.normal_up_tolerance = options.pnp_normal_up_tolerance;
       const auto& target_from_camera = geometry.target_from_camera;
-      pnp.up_in_camera = cv::Vec3d(target_from_camera(2, 0), target_from_camera(2, 1),
-                                   target_from_camera(2, 2));
+      pnp.up_in_camera =
+          cv::Vec3d(target_from_camera(2, 0), target_from_camera(2, 1), target_from_camera(2, 2));
       estimate.pose = radar::EstimatePlanarPnp(object, estimate.corners, geometry.intrinsics, pnp);
       estimate.status = estimate.pose.status;
       if (estimate.status == radar::PnpStatus::OK) {
@@ -223,10 +243,27 @@ std::vector<ArmorPoseEstimate> estimate_armor_poses(const cv::Mat& image,
                                     estimate.pose.translation[2], estimate.pose.rms_px);
         build_reprojection_overlay(object, estimate.pose, geometry, &estimate);
       } else if (estimate.status == radar::PnpStatus::HIGH_RESIDUAL) {
-        estimate.label =
-            cv::format("PnP high residual rms=%.2f px", estimate.pose.rms_px);
+        estimate.label = cv::format("PnP high residual rms=%.2f px", estimate.pose.rms_px);
       } else {
         estimate.label = std::string("PnP ") + pnp_status_name(estimate.status);
+        if (estimate.status == radar::PnpStatus::AMBIGUOUS) {
+          estimate.label += cv::format(" | candidate XYZ=%.2f %.2f %.2f m RMS=%.2f px",
+                                       estimate.pose.translation[0], estimate.pose.translation[1],
+                                       estimate.pose.translation[2], estimate.pose.rms_px);
+        }
+        // 保留失败状态，仅显示无安装先验的探索候选，便于排查像素端点和双解。
+        // 候选不计作有效定位，也不进入融合。
+        if (estimate.status == radar::PnpStatus::NO_PHYSICAL_SOLUTION) {
+          auto unconstrained = pnp;
+          unconstrained.up_in_camera.reset();
+          const auto candidate = radar::EstimatePlanarPnp(object, estimate.corners,
+                                                          geometry.intrinsics, unconstrained);
+          if (candidate.status == radar::PnpStatus::OK ||
+              candidate.status == radar::PnpStatus::AMBIGUOUS) {
+            estimate.label +=
+                cv::format(" | candidate Z=%.2f m (prior rejected)", candidate.translation[2]);
+          }
+        }
       }
     }
     estimates.push_back(std::move(estimate));
@@ -285,8 +322,8 @@ cv::Mat draw_detection_view(const cv::Mat& frame, const std::vector<radar::Detec
                       {cvRound(pose->normal_end.x), cvRound(pose->normal_end.y)}, overlay, 2,
                       cv::LINE_AA, 0, 0.25);
     }
-    const std::string identity = cv::format("%s %.0f%%", detection.class_name.c_str(),
-                                            detection.confidence * 100.0f);
+    const std::string identity =
+        cv::format("%s %.0f%%", detection.class_name.c_str(), detection.confidence * 100.0f);
     int identity_top = box.y - line_step;
     const bool identity_above = identity_top >= 2;
     if (!identity_above)

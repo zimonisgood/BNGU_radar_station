@@ -33,6 +33,8 @@ ament_target_dependencies(camera_ros_node
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_terrain test/test_terrain.cpp)
+  target_link_libraries(test_terrain camera_processing)
   ament_add_gtest(test_ground_projector test/test_ground_projector.cpp)
   target_link_libraries(test_ground_projector radar_core)
   ament_add_gtest(test_pipeline test/test_pipeline.cpp)

@@ -84,6 +84,17 @@ for side in (-1, 1):
             pose = meta["tf"][0][2]
             put(station, "pose", " ".join(str(v) for v in pose))
             world.append(station)
+    camera = station.find(".//sensor[@type='camera']")
+    put(camera, "update_rate", "5")
+    put(camera.find("camera/image"), "width", "3840")
+    put(camera.find("camera/image"), "height", "2400")
+    for key in ("fx", "fy", "cx", "cy"):
+        node = camera.find("camera/lens/intrinsics/" + key)
+        if node is not None:
+            node.text = str(float(node.text) * 2 + (0.5 if key in ("cx", "cy") else 0))
+    meta["image_size_hw"] = [2400, 3840]
+    meta["K_opencv"] = [[(value * 2 + (0.5 if col == 2 else 0)) if row < 2 else value for col, value in enumerate(values)]
+                        for row, values in enumerate(meta["K_opencv"])]
     ET.indent(xml)
     name = "east" if side > 0 else "west"
     xml.write(output / f"{name}.sdf", encoding="utf-8", xml_declaration=True)
@@ -101,11 +112,16 @@ reference = {
 (output / "west.layout.json").write_text(json.dumps(reference, indent=2) + "\n")
 
 # 单独保留无车世界，避免把机器人采进背景地图。机器人与位姿保持原样。
-if len(sys.argv) > 3 and sys.argv[3] == "robots":
+if len(sys.argv) > 3 and sys.argv[3] in ("robots", "moving"):
     assets = root.parents[1] / "models/rmua19"
     xml = ET.parse(output / "west.sdf")
-    for number, pose in [(3, "-2.0 -2.0 0.38 0 0 2.69"),
-                         (4, "-2.0 2.0 0.38 0 0 2.69")]:
+    moving = sys.argv[3] == "moving"
+    route = json.loads((root.parents[1] / "routes/east_spawn_route.json").read_text())
+    x, y, z, yaw = route["start"]
+    placements = [(3, f"{x} {y} {z} 0 0 {yaw}"),
+                  (4, "-2 2 0.324 0 0 2.69")] if moving else [
+                      (3, "-2 -2 0.324 0 0 2.69"), (4, "-2 2 0.324 0 0 2.69")]
+    for number, pose in placements:
         robot = ET.parse(assets / "robot.sdf").find("model")
         robot.set("name", f"rmua19_red{number}")
         put(robot, "pose", pose)
@@ -113,6 +129,32 @@ if len(sys.argv) > 3 and sys.argv[3] == "robots":
             for item in robot.iter(tag):
                 path = assets / item.text.replace("small_num3", f"small_num{number}")
                 item.text = path.resolve(strict=True).as_uri()
+        if moving and number == 3:
+            put(robot, "static", "false")
+            # 四个轮子通过关节速度驱动，与场地的碰撞和摩擦决定车体位移。
+            for joint in robot.findall("joint"):
+                if "wheel_joint" not in joint.get("name"):
+                    joint.set("type", "fixed")
+            for friction in robot.findall(".//surface/friction/ode"):
+                put(friction, "mu", "1.0")
+                put(friction, "mu2", "0.05")
+                put(friction, "fdir1", "1 0 0")
+            drive = ET.SubElement(robot, "plugin", filename="gz-sim-diff-drive-system",
+                                  name="gz::sim::systems::DiffDrive")
+            for side in ("left", "right"):
+                for end in ("front", "rear"):
+                    ET.SubElement(drive, side + "_joint").text = f"{end}_{side}_wheel_joint"
+            for name, value in {"wheel_separation": ".388", "wheel_radius": ".0758",
+                                "topic": "/simulation/R3/cmd_vel", "odom_publish_frequency": "20",
+                                "max_linear_acceleration": ".5", "max_angular_acceleration": "1"}.items():
+                put(drive, name, value)
+            pose_plugin = ET.SubElement(robot, "plugin", filename="gz-sim-pose-publisher-system",
+                                       name="gz::sim::systems::PosePublisher")
+            for name, value in {"publish_model_pose": "true", "publish_link_pose": "false",
+                                "use_pose_vector_msg": "true", "update_frequency": "20"}.items():
+                put(pose_plugin, name, value)
+            joints = ET.SubElement(robot, "plugin", filename="gz-sim-joint-state-publisher-system",
+                                   name="gz::sim::systems::JointStatePublisher")
         xml.find("world").append(robot)
     ET.indent(xml)
     xml.write(output / "robots.sdf", encoding="utf-8", xml_declaration=True)

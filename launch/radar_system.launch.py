@@ -67,14 +67,19 @@ def configure(context):
                  parameters=[config("camera", "camera_sim_params"), {
                      "config_file": get("camera_config") or str(ROOT / "cpp/configs/config.yaml"),
                      "project_root": str(ROOT), "use_sim_time": True,
+                     "terrain_mesh": str(ROOT / "simulation/scenarios/rmuc2027_field/meshes/field_collision.stl"),
                      # 双车位于中央高地，地面投影需使用台面高度。
-                     "ground_plane_z": 0.30 if get("field_targets") == "robots" else 0.0,
+                     "ground_plane_z": 0.248 if get("field_targets") == "robots" else 0.0,
                      "infer_backend": get("camera_backend"),
                      "color_target_fallback": get("color_target_fallback") == "true",
                  }], remappings=remap("/camera/detections", "/target/camera")),
             Node(package="fusion", executable="fusion_node", output="screen",
                  parameters=[config("fusion", "fusion_sim_params")]),
         ])
+    if sim:
+        actions.append(ExecuteProcess(
+            cmd=["/usr/bin/python3", str(ROOT / "simulation/pipeline_view.py"),
+                 "--ros-args", "-p", "use_sim_time:=true"], output="screen"))
     if get("foxglove") == "true":
         actions.append(Node(
             package="foxglove_bridge", executable="foxglove_bridge", name="foxglove_bridge",

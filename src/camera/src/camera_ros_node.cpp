@@ -35,6 +35,7 @@
 #include <builtin_interfaces/msg/time.hpp>
 #include <cv_bridge/cv_bridge.hpp>
 #include <diagnostic_msgs/msg/diagnostic_status.hpp>
+#include <diagnostic_msgs/msg/diagnostic_array.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <radar_interfaces/msg/camera_detection_array.hpp>
@@ -49,6 +50,7 @@
 #include <tf2_ros/transform_listener.h>
 
 #include "detection_view.hpp"
+#include "terrain_projection.hpp"
 #include "radar/camera/frame_source.hpp"
 #include "radar/config/config.hpp"
 #include "radar/geo/calibration.hpp"
@@ -168,6 +170,9 @@ class CameraRosNode : public rclcpp::Node {
         options_.detection_image_topic, annotated_qos);
     annotated_compressed_ = this->create_publisher<sensor_msgs::msg::CompressedImage>(
         options_.detection_image_compressed_topic, annotated_qos);
+    pnp_diagnostics_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/camera/pnp_diagnostics", 1);
+    terrain_ = std::make_unique<camera::TerrainProjection>(
+        declare_parameter<std::string>("terrain_mesh", ""));
     const auto qos = rclcpp::QoS(10);
     detections_pub_ = this->create_publisher<radar_interfaces::msg::CameraDetectionArray>(
         options_.detections_topic, qos);
@@ -344,6 +349,7 @@ class CameraRosNode : public rclcpp::Node {
     if (!options_.ros_image()) {
       return camera::project_homography(raw, size, cfg_, calib_, mask_);
     }
+    if (terrain_->enabled()) return terrain_->project(raw, geometry, options_);
     return camera::project_ground(raw, geometry, options_);
   }
 
@@ -383,9 +389,33 @@ class CameraRosNode : public rclcpp::Node {
                          const std_msgs::msg::Header& header) {
     const bool raw_wanted = annotated_->get_subscription_count() > 0;
     const bool compressed_wanted = annotated_compressed_->get_subscription_count() > 0;
-    if (!raw_wanted && !compressed_wanted)
-      return;
     const auto poses = camera::estimate_armor_poses(frame, detections, geometry, options_);
+    diagnostic_msgs::msg::DiagnosticArray report;
+    report.header = header;
+    for (std::size_t i = 0; i < poses.size(); ++i) {
+      diagnostic_msgs::msg::DiagnosticStatus status;
+      status.name = "camera/pnp/" + detections[i].class_name;
+      status.hardware_id = header.frame_id;
+      status.level = poses[i].posed ? 0 : 1;
+      status.message = poses[i].label;
+      auto append = [&](const std::string& key, double number) {
+        diagnostic_msgs::msg::KeyValue item;
+        item.key = key;
+        item.value = std::to_string(number);
+        status.values.push_back(item);
+      };
+      append("valid", poses[i].posed);
+      append("has_corners", poses[i].has_corners);
+      if (poses[i].posed) {
+        append("optical_x_m", poses[i].pose.translation[0]);
+        append("optical_y_m", poses[i].pose.translation[1]);
+        append("optical_z_m", poses[i].pose.translation[2]);
+        append("rms_px", poses[i].pose.rms_px);
+      }
+      report.status.push_back(status);
+    }
+    pnp_diagnostics_->publish(report);
+    if (!raw_wanted && !compressed_wanted) return;
     const cv::Mat view = camera::draw_detection_view(frame, cars, detections, poses);
     if (raw_wanted) {
       annotated_->publish(*cv_bridge::CvImage(header, "bgr8", view).toImageMsg());
@@ -458,6 +488,8 @@ class CameraRosNode : public rclcpp::Node {
 
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr annotated_;
   rclcpp::Publisher<sensor_msgs::msg::CompressedImage>::SharedPtr annotated_compressed_;
+  rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr pnp_diagnostics_;
+  std::unique_ptr<camera::TerrainProjection> terrain_;
   const camera::CameraOptions options_;
   radar::AppConfig cfg_;
   radar::Calibration calib_;

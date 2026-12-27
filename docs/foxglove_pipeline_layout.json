@@ -1,0 +1,126 @@
+{
+  "configById": {
+    "3D!pipeline": {
+      "topics": {
+        "/visualization/lidar": {
+          "visible": true
+        },
+        "/visualization/fused": {
+          "visible": true
+        },
+        "/visualization/selected": {
+          "visible": true
+        },
+        "/livox/lidar/points": {
+          "visible": true,
+          "colorMode": "colormap",
+          "colorField": "z",
+          "colorMap": "turbo",
+          "pointSize": 2,
+          "decayTime": 1.0
+        },
+        "/visualization/truth": {
+          "visible": true
+        }
+      },
+      "followTf": "field",
+      "fixedFrame": "field",
+      "followMode": "follow-position",
+      "scene": {
+        "labelScaleFactor": 1.0
+      },
+      "cameraState": {
+        "perspective": false,
+        "distance": 35,
+        "phi": 0,
+        "thetaOffset": 0,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "near": 0.1,
+        "far": 1000
+      }
+    },
+    "Image!radar_camera": {
+      "cameraState": {
+        "distance": 20,
+        "perspective": true,
+        "phi": 60,
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "thetaOffset": 60,
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "followMode": "follow-pose",
+      "scene": {},
+      "transforms": {},
+      "topics": {},
+      "layers": {},
+      "publish": {
+        "type": "point",
+        "poseTopic": "/move_base_simple/goal",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {
+        "imageTopic": "/camera/detection_image/compressed"
+      }
+    },
+    "RawMessages!lidar": {
+      "topicPath": "/tracking/tracks"
+    },
+    "RawMessages!fused": {
+      "topicPath": "/target/fused_array"
+    },
+    "RawMessages!selected": {
+      "topicPath": "/target/selected"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "direction": "row",
+    "first": "3D!pipeline",
+    "second": {
+      "direction": "column",
+      "first": "Image!radar_camera",
+      "second": {
+        "direction": "row",
+        "first": "RawMessages!lidar",
+        "second": {
+          "direction": "column",
+          "first": "RawMessages!fused",
+          "second": "RawMessages!selected",
+          "splitPercentage": 50
+        },
+        "splitPercentage": 40
+      },
+      "splitPercentage": 60
+    },
+    "splitPercentage": 55
+  }
+}
